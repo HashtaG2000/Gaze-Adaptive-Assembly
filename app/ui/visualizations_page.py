@@ -83,6 +83,20 @@ class VisualizationsPage(QWidget):
             self.source.setCurrentIndex(idx)
         return True
 
+    def forget_archive(self, folder: Path) -> None:
+        """A recording was deleted: drop it from the list (and from the view if it was shown)."""
+        key = str(Path(folder).resolve())
+        self._cache.pop(key)
+        idx = self.source.findData(key)
+        if idx < 0:
+            return
+        shown = self.current == key
+        self.source.removeItem(idx)
+        if shown and self.source.count() == 0:
+            self.current = None
+            self.banner.hide()
+            self.tabs.load(SessionView())
+
     @property
     def showing_live(self) -> bool:
         return self.current == LIVE

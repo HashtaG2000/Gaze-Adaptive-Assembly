@@ -1,15 +1,13 @@
 """The single fullscreen participant window. Pages:
 
-    intake       P0  participant ID, questionnaire, item to build
-    calibration  P1  eye-tracker check (start of session, drift checks)
-    player       P2  instruction player (regular repetitions and the trial run, P5)
-    saved        P3  "Repetition N completed!"
-    assess       P4  layout assessment (difficulty, compaction, elements)
-    analysing        waiting while the LLM works
-    trial_intro      what changes; the next run is a trial run
-    feedback         keep / revert after the trial run
-    survey           post-session questionnaire
-    complete         thank you
+    intake         P0  participant ID, questionnaire, item to build
+    player         P2  instruction player (one page per step)
+    saved          P3  "Repetition N completed!"
+    assess         P4  layout assessment (difficulty, compaction, elements)
+    analysing          waiting while the LLM works
+    change_notice      the requested change is applied: what changed, then Continue
+    survey             post-session questionnaire
+    complete           thank you
 
 Using one window keeps the gaze reference area identical for all screens.
 Experimenter shortcut: Ctrl+Shift+Q ends the session immediately.
@@ -28,19 +26,17 @@ from app.i18n import t
 from app.models import InstructionSet
 from app.ui.analysing_screen import AnalysingScreen
 from app.ui.assessment_screen import AssessmentScreen
-from app.ui.calibration_screen import CalibrationScreen
+from app.ui.change_notice_screen import ChangeNoticeScreen
 from app.ui.intake_screen import IntakeScreen
 from app.ui.player_screen import PlayerScreen
 from app.ui.saved_screen import SavedScreen
 from app.ui.style import C, MONO_NAME
 from app.ui.survey_screen import CompleteScreen, SurveyScreen
-from app.ui.trial_feedback_screen import TrialFeedbackScreen
-from app.ui.trial_intro_screen import TrialIntroScreen
 
 
 class AoiOverlay(QWidget):
     """Testing aid: dashed AOI rectangles and the live gaze point on top of the participant
-    window (toggle in the cockpit; keep it off during real sessions)."""
+    window (toggle in the Workspace; keep it off during real sessions)."""
 
     def __init__(self, cfg: AppConfig, parent: QWidget) -> None:
         super().__init__(parent)
@@ -94,20 +90,17 @@ class ParticipantWindow(QStackedWidget):
         self.cfg = cfg
         self.setWindowTitle(t("app.participant_window"))
         self.intake = IntakeScreen(cfg, sets, id_exists)
-        self.intake.set_calibration_next(cfg.calibration.enabled)
-        self.calibration = CalibrationScreen(cfg.calibration)
         self.player = PlayerScreen(cfg, media_root or cfg.resolve(cfg.paths.media))
         self.saved = SavedScreen()
         self.assess = AssessmentScreen()
         self.analysing = AnalysingScreen()
-        self.trial_intro = TrialIntroScreen()
-        self.feedback = TrialFeedbackScreen()
+        self.change_notice = ChangeNoticeScreen()
         self.survey = SurveyScreen()
         self.complete = CompleteScreen()
         self.pages: dict[str, QWidget] = {
-            "intake": self.intake, "calibration": self.calibration, "player": self.player, "saved": self.saved,
-            "assess": self.assess, "analysing": self.analysing, "trial_intro": self.trial_intro,
-            "feedback": self.feedback, "survey": self.survey, "complete": self.complete,
+            "intake": self.intake, "player": self.player, "saved": self.saved, "assess": self.assess,
+            "analysing": self.analysing, "change_notice": self.change_notice, "survey": self.survey,
+            "complete": self.complete,
         }
         for w in self.pages.values():
             self.addWidget(w)
@@ -119,9 +112,6 @@ class ParticipantWindow(QStackedWidget):
     def page_name(self) -> str:
         cur = self.currentWidget()
         return next((n for n, w in self.pages.items() if w is cur), "")
-
-    def set_calibration_enabled(self, on: bool) -> None:
-        self.intake.set_calibration_next(on and self.cfg.calibration.enabled)
 
     def set_overlay_visible(self, on: bool) -> None:
         self.overlay.setGeometry(self.rect())

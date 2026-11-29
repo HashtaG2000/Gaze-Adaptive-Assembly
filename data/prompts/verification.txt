@@ -12,6 +12,10 @@ Decide whether the board in the PHOTO matches the REFERENCE for what this step c
 - "error": a part of this step is missing, misplaced, rotated, the wrong colour or size, or an extra part was added.
 - "unclear": the photo does not allow a decision (blurred, hands or objects covering the board, glare,
   board out of frame). Do not guess in that case.
+PICK-ONLY steps (the step only picks up / takes a part, nothing is placed): the picked part is in
+the participant's hand, NOT on the board, and the board does not change. Then "correct" means the
+board matches the REFERENCE (no part of this step on the board yet, nothing extra added); do not
+expect to see the picked part, and an empty board is fine if the reference is empty too.
 Ignore differences in lighting, camera angle, shadows, background and objects outside the board.
 
 confidence: how sure you are of your verdict, from 0.0 to 1.0. Use values below $threshold when

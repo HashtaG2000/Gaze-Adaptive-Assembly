@@ -104,26 +104,11 @@ class IntakeConfig(_Strict):
     questions: list[FormQuestion] = Field(default_factory=list)
 
 
-class CalibrationConfig(_Strict):
-    enabled: bool = True
-    points: list[tuple[float, float]] = Field(default_factory=lambda: [(0.5, 0.5), (0.1, 0.1), (0.9, 0.1),
-                                                                        (0.1, 0.9), (0.9, 0.9)])
-    settle_s: float = Field(default=0.8, ge=0)
-    sample_s: float = Field(default=1.2, gt=0)
-    min_samples: int = Field(default=10, ge=1)
-    max_error_deg: float = Field(default=1.0, gt=0)
-    screen_width_cm: float = Field(default=53.1, gt=0)
-    viewing_distance_cm: float = Field(default=65.0, gt=0)
-
-    @field_validator("points")
-    @classmethod
-    def _in_range(cls, v: list[tuple[float, float]]) -> list[tuple[float, float]]:
-        if not v:
-            raise ValueError("calibration.points must not be empty")
-        for x, y in v:
-            if not (0 <= x <= 1 and 0 <= y <= 1):
-                raise ValueError("calibration points are normalised screen coordinates (0..1)")
-        return v
+class AdviceConfig(_Strict):
+    """Shadow advice after every repetition (logged only, never changes the flow)."""
+    rules: bool = True                 # rule engine (data/rules/rule_engine.json)
+    llm: bool = True                   # LLM advice call with the session's LLM (background, no waiting)
+    reference_group: str = Field(default="BUB", pattern=r"^[A-Za-z0-9_-]+$")   # group in paths.reference
 
 
 class LoopConfig(_Strict):
@@ -155,11 +140,19 @@ class GamificationConfig(_Strict):
 
 class PostSurveyConfig(_Strict):
     enabled: bool = True
-    survey: str = Field(default="sus", pattern=r"^[A-Za-z0-9_-]+$")
+    # shown one after another at the end (data/surveys/<id>.json)
+    surveys: list[str] = Field(default_factory=lambda: ["usage", "nasa_tlx", "sus"], min_length=1)
+
+    @field_validator("surveys")
+    @classmethod
+    def _ids(cls, v: list[str]) -> list[str]:
+        for s in v:
+            if not re.match(r"^[A-Za-z0-9_-]+$", s):
+                raise ValueError(f"invalid survey id {s!r}")
+        return v
 
 
 class UIConfig(_Strict):
-    show_hidden_placeholder: bool = True
     pixmap_cache_size: int = Field(default=64, ge=4, le=1024)
 
 
@@ -216,6 +209,10 @@ class OllamaConfig(_Strict):
     model: str = "qwen2.5:7b"
     temperature: float = Field(default=0.2, ge=0, le=2)
     timeout_s: int = Field(default=120, gt=0, le=1200)
+    # thinking models (e.g. qwen3.5): false = answer directly (faster, cleaner JSON); null = not sent
+    think: Optional[bool] = None
+    # context window in tokens; null = model default (qwen3.5 default 64k overflows an 8 GB GPU)
+    num_ctx: Optional[int] = Field(default=None, ge=2048, le=262144)
 
 
 class LLMConfig(_Strict):
@@ -265,7 +262,8 @@ class PathsConfig(_Strict):
     locale: Path
     surveys: Path
     prompts: Path = Path("data/prompts")
-    theme: Path
+    rule_engine: Path = Path("data/rules/rule_engine.json")
+    reference: Path = Path("data/reference/prior_study.json")   # learning curve of the earlier study
     sessions: Path
     logs: Path
     exports: Path = Path("exports")      # app-level downloads (AOI layout, ...)
@@ -284,7 +282,7 @@ class AppConfig(_Strict):
     input: InputConfig
     participant_id: ParticipantIdConfig = Field(default_factory=ParticipantIdConfig)
     intake: IntakeConfig = Field(default_factory=IntakeConfig)
-    calibration: CalibrationConfig = Field(default_factory=CalibrationConfig)
+    advice: AdviceConfig = Field(default_factory=AdviceConfig)
     loop: LoopConfig
     feedback: FeedbackConfig = Field(default_factory=FeedbackConfig)
     gamification: GamificationConfig = Field(default_factory=GamificationConfig)

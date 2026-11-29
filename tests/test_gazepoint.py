@@ -80,9 +80,7 @@ def test_client_reports_disconnected_without_server(qapp):
     cfg = load_config()
     s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()  # free port
     client = GazepointClient(cfg.gaze.gazepoint, host="127.0.0.1", port=port)
-    msgs = []
-    client.status_changed.connect(lambda st: msgs.append(st))
     client.start()
-    assert _wait(lambda: len(msgs) >= 1)
+    assert _wait(lambda: bool(client.status().message))      # the failed connection attempt is reported
     assert not client.status().connected and not client.status().receiving
     client.stop()

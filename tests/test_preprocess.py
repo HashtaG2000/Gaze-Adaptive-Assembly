@@ -192,7 +192,7 @@ def test_bad_event_sequences_raise(iset, events, msg):
 def test_run_summary_totals(iset, amap):
     samples, events = simple_run(iset, filler(iset))
     s = build_run_summary(3, 3, iset, samples, events, amap)
-    assert s.run == 3 and s.repetition == 3 and not s.is_trial and s.version_level == 0 and s.instruction_set_id == iset.id
+    assert s.run == 3 and s.repetition == 3 and s.version_level == 0 and s.instruction_set_id == iset.id
     assert len(s.steps) == iset.n_steps
     assert s.totals.total_duration_s == pytest.approx(0.5 * iset.n_steps)
     assert s.totals.total_expected_s == pytest.approx(sum(st.expected_time_s for st in iset.steps))
@@ -241,13 +241,12 @@ def test_history(iset, amap):
         h.add(build_run_summary(2, 2, iset, samples, events, amap))
 
 
-def test_trial_run_has_no_repetition(iset, amap):
+def test_history_by_run(iset, amap):
     samples, events = simple_run(iset, filler(iset))
     h = SummaryHistory()
-    h.add(build_run_summary(1, 1, iset, samples, events, amap))
-    trial = build_run_summary(2, None, iset, samples, events, amap)
-    h.add(trial)
-    h.add(build_run_summary(3, 2, iset, samples, events, amap))
-    assert trial.is_trial and trial.repetition is None
-    assert [s.repetition for s in h.regular()] == [1, 2]      # the trial never shifts the numbering
-    assert h.get(2) is trial and h.get(99) is None
+    for n in (1, 2, 3):
+        h.add(build_run_summary(n, n, iset, samples, events, amap))
+    assert [s.repetition for s in h.all()] == [1, 2, 3] and [s.run for s in h.last(2)] == [2, 3]
+    assert h.get(2).repetition == 2 and h.get(99) is None
+    with pytest.raises(ValueError):
+        build_run_summary(4, None, iset, samples, events, amap)    # every run is a repetition

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "draft": true,
+  "note": "DRAFT thresholds of the rule-based baseline. Starting values follow the earlier study (time levels off after repetition 3-4; video share falls to ~10% by repetition 3). Tune with tools/prior_study.py replay before the study.",
+  "features": {
+    "time_tolerance": 0.10,
+    "low_share_pct": {"text": 5.0, "image": 5.0, "video": 10.0}
+  },
+  "min_repetition": 3,
+  "cooldown_runs": 2,
+  "max_errors_last_run": 0,
+  "stable_runs_needed": 2,
+  "low_runs_needed": 2,
+  "hide_priority": ["video", "text", "image"],
+  "max_merge_level": 2,
+  "complexity": {"ratio_ok": 1.5, "ratio_step": 0.5, "extra_runs_per_step": 1}
+}

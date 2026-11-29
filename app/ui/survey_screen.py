@@ -1,7 +1,9 @@
-"""Post-session questionnaire (participant-facing), e.g. SUS from data/surveys/<id>.json.
+"""Post-session questionnaires (participant-facing) from data/surveys/<id>.json, one after another.
 
-Items are shown items_per_page at a time; "Next" is enabled when the page is complete.
-Emits finished({item_id: value}).
+likert  items shown items_per_page at a time; "Next" is enabled when the page is complete.
+usage   one row per item (Text, Images, Video) with a tick box per completed repetition; may stay
+        empty ("not used"). Answers: <item>_r<k> = 1 / 0.
+Emits finished({key: value}).
 """
 from __future__ import annotations
 
@@ -39,6 +41,30 @@ class _Item(QWidget):
         return self.values[i] if i >= 0 else None
 
 
+class _UsageRow(QWidget):
+    """One content type: a tick box per repetition (not exclusive)."""
+
+    def __init__(self, text: str, n_runs: int, ticked: set[int]) -> None:
+        super().__init__()
+        self.setObjectName("qcard")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 12, 20, 14)
+        lay.addWidget(label(text, "field", align=Qt.AlignmentFlag.AlignLeft))
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        self.cards: list[OptionCard] = []
+        for k in range(1, n_runs + 1):
+            card = OptionCard(t("survey.repetition", n=k), icon_key="square_empty")
+            card.setChecked(k in ticked)
+            self.cards.append(card)
+            row.addWidget(card)
+        lay.addLayout(row)
+
+    def ticked(self) -> list[int]:
+        return [k for k, c in enumerate(self.cards, start=1) if c.isChecked()]
+
+
 class SurveyScreen(ScaledScreen):
     finished = Signal(object)   # dict item_id -> int
 
@@ -47,6 +73,8 @@ class SurveyScreen(ScaledScreen):
         self.survey: Optional[Survey] = None
         self.answers: dict[str, int] = {}
         self.page = 0
+        self.n_runs = 0
+        self.usage_rows: list[tuple[str, _UsageRow]] = []
         self.header = ScreenHeader("feedback", "blue")
         self.intro = label("", "muted", align=Qt.AlignmentFlag.AlignLeft)
         # questions scroll inside the page; header and Back / Next always stay on screen
@@ -88,8 +116,9 @@ class SurveyScreen(ScaledScreen):
         per = self.survey.items_per_page
         return (len(self.survey.items) + per - 1) // per
 
-    def start(self, survey: Survey) -> None:
+    def start(self, survey: Survey, n_runs: int = 0) -> None:
         self.survey = survey
+        self.n_runs = max(1, n_runs)
         self.answers = {}
         self.page = 0
         self.header.set(survey.title)
@@ -107,9 +136,16 @@ class SurveyScreen(ScaledScreen):
         sc = self.survey.scale
         values = list(range(sc.min, sc.max + 1))
         self.items = []
+        self.usage_rows = []
         start = self.page * per
         for n, item in enumerate(self.survey.items[start:start + per], start=start + 1):
-            w = _Item(n, item.text, values, sc.labels, self._validate)
+            if self.survey.kind == "usage":
+                ticked = {k for k in range(1, self.n_runs + 1) if self.answers.get(f"{item.id}_r{k}") == 1}
+                row = _UsageRow(item.text, self.n_runs, ticked)
+                self.usage_rows.append((item.id, row))
+                self.items_box.addWidget(row)
+                continue
+            w = _Item(n, item.text, values, item.labels or sc.labels, self._validate)
             if item.id in self.answers and self.answers[item.id] in values:
                 w.group.button(values.index(self.answers[item.id])).setChecked(True)
             self.items.append((item.id, w))
@@ -132,6 +168,10 @@ class SurveyScreen(ScaledScreen):
             v = w.value()
             if v is not None:
                 self.answers[item_id] = v
+        for item_id, row in self.usage_rows:
+            used = set(row.ticked())
+            for k in range(1, self.n_runs + 1):
+                self.answers[f"{item_id}_r{k}"] = int(k in used)
         if delta > 0 and not self.btn_next.isEnabled():
             return
         if delta > 0 and self.page == self.pages - 1:

@@ -52,10 +52,9 @@ class SavedScreen(ScaledScreen):
         lay.addLayout(row)
         lay.addStretch(4)
 
-    def show_saved(self, repetition: Optional[int], n_steps: int, duration_s: Optional[float] = None,
+    def show_saved(self, repetition: int, n_steps: int, duration_s: Optional[float] = None,
                    badges: Optional[dict] = None) -> None:
-        """repetition None = trial run (not used by the controller, kept for completeness)."""
-        self.title.setText(t("saved.title", n=repetition) if repetition is not None else t("saved.title_trial"))
+        self.title.setText(t("saved.title", n=repetition))
         if duration_s is None:
             self.text.setText(t("saved.text", steps=n_steps))
         else:

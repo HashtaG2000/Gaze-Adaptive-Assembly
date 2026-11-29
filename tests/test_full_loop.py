@@ -1,6 +1,6 @@
-"""Full session loop end to end (headless): intake, eye-tracker check, synthetic gaze, saved /
-assessment screens, scripted or mock LLM, trial intro, trial run, keep / revert, observer
-verification, drift check, post survey, logging, cockpit, archive and export."""
+"""Full session loop end to end (headless): intake, synthetic gaze, saved / assessment screens,
+scripted or mock LLM, change notice (the requested change is applied, no trial run), observer
+verification, post survey, logging, Workspace, recordings (open, export, delete)."""
 import json
 
 import pytest
@@ -13,7 +13,7 @@ from app.gaze.source import GazeSource
 from app.llm.mock_client import MockLLMClient, mock_generation
 from app.loop.controller import SessionController, State
 from app.models import GAZE_METRIC_FIELDS, GazeSample, InstructionSet
-from app.pipeline.archive import list_sessions, load_session, participant_exists
+from app.pipeline.archive import participant_exists
 from app.pipeline.export import export_session
 from app.ui.participant_window import ParticipantWindow
 from app.ui.setup_screen import SetupChoice
@@ -21,8 +21,7 @@ from app.ui.setup_screen import SetupChoice
 BASE_PATH = PROJECT_ROOT / "data/instruction_sets/duplo_tower_base.json"
 BASE = InstructionSet.model_validate_json(BASE_PATH.read_text(encoding="utf-8"))
 POINTS = [(960 / 1920, 200 / 1080), (500 / 1920, 600 / 1080), (1400 / 1920, 600 / 1080), (0.5, 1.3)]
-CONFIG = {"condition": "gaze", "gaze_source_name": "mouse", "llm_client": "mock", "gamification": True,
-          "calibration": False}
+CONFIG = {"condition": "gaze", "gaze_source_name": "mouse", "llm_client": "mock", "gamification": True}
 
 
 class ScriptedSource(GazeSource):
@@ -86,19 +85,15 @@ def make_cfg(tmp_path, every_n=1):
     cfg.loop.analysing_min_display_s = 0
     cfg.loop.notice_display_s = 0
     cfg.loop.feedback_every_n_repetitions = every_n
-    cfg.calibration.settle_s = 0.02
-    cfg.calibration.sample_s = 0.12
-    cfg.calibration.min_samples = 2
+    cfg.advice.llm = False      # LLM shadow advice is tested on its own (tests/test_advice.py)
     return cfg
 
 
 @pytest.fixture
-def session(qapp, tmp_path, monkeypatch):
-    import app.ui.calibration_screen as cal_screen
-    monkeypatch.setattr(cal_screen, "GET_READY_S", 0.0)
+def session(qapp, tmp_path):
     made = []
 
-    def make(llm, condition="gaze", every_n=1, via_form=False, calibration=False, gamification=True, pid="E2E0001",
+    def make(llm, condition="gaze", every_n=1, via_form=False, gamification=True, pid="E2E0001",
              camera=None, checker=None, cfg=None):
         cfg = cfg or make_cfg(tmp_path, every_n)
         win = ParticipantWindow(cfg, [(BASE_PATH, BASE)], lambda p: participant_exists(tmp_path, p))
@@ -112,10 +107,10 @@ def session(qapp, tmp_path, monkeypatch):
             ctl.checker = checker
             ctl._set_camera(camera)
         if via_form:
-            ctl.begin({**CONFIG, "condition": condition, "calibration": calibration}, src)
+            ctl.begin({**CONFIG, "condition": condition}, src)
         else:
             ctl.start_session(SetupChoice(pid, BASE_PATH, BASE, condition, "mouse", "mock",
-                                          gamification=gamification, calibration=calibration), src)
+                                          gamification=gamification), src)
         return ctl, win, src
 
     yield make
@@ -147,41 +142,48 @@ def assess(win, direction="keep", toggles=(), difficulty=0):
     a.btn_submit.click()
 
 
+def notice(ctl, win):
+    """Wait for the change notice (the change is already active), then press Continue."""
+    wait_until(lambda: ctl.state == State.CHANGE_NOTICE)
+    assert win.currentWidget() is win.change_notice
+    win.change_notice.btn_continue.click()
+    assert ctl.state == State.PLAYING
+
+
 def finish_survey(win):
+    """Every questionnaire: usage rows tick repetition 1 only, rating items take option 4."""
     s = win.survey
     while win.currentWidget() is s:
+        for _, row in s.usage_rows:
+            row.cards[0].click()
         for _, item in s.items:
-            item.group.button(3).click()    # "Agree" everywhere
+            item.group.button(3).click()    # "Agree" (SUS) / 4 (NASA-TLX)
         s.btn_next.click()
 
 
-# --- the reported bug: trial runs must not count as repetitions ------------------------------------
+# --- a requested change is applied right away (no trial run) ---------------------------------------
 
-def test_trial_run_does_not_shift_repetition_numbers(session):
+def test_requested_change_is_applied_without_trial_run(session):
     llm = ScriptedLLM([1])
     ctl, win, src = session(llm)
     assert win.player.run_chip.text() == "Repetition 1"
     play(ctl, win, src)
     assert ctl.state == State.SAVED and win.saved.title.text() == "Repetition 1 completed!"
     assess(win, "compress")
-    wait_until(lambda: ctl.state == State.TRIAL_INTRO)
-    intro = win.trial_intro
-    assert "does not count as a repetition" in intro.note.text()
-    assert intro.message.text() == "New version."
-    intro.btn_accept.click()
-    assert ctl.state == State.TRIAL and win.player.run_chip.text() == "Trial run"
-    assert ctl.current_set.settings.merge_level == 1 and ctl.current_set.n_steps < BASE.n_steps
+    wait_until(lambda: ctl.state == State.CHANGE_NOTICE)
+    assert win.change_notice.message.text() == "New version."
+    assert ctl.current_set.settings.merge_level == 1 and ctl.current_set.n_steps < BASE.n_steps   # already active
+    assert [d.decision for d in ctl.decisions] == ["request", "applied"]
+    notice(ctl, win)
+    assert win.player.run_chip.text() == "Repetition 2" and win.player.iset is ctl.current_set
+    win.change_notice.btn_continue.click()                       # a second click does nothing
+    assert ctl.state == State.PLAYING and ctl.repetition == 2
     play(ctl, win, src)
-    assert ctl.state == State.TRIAL_FEEDBACK
-    win.feedback.btn_keep.click()
-    assert ctl.state == State.PLAYING and win.player.run_chip.text() == "Repetition 2"
-    play(ctl, win, src)
-    assert win.saved.title.text() == "Repetition 2 completed!"         # not "Repetition 3"
-    runs = ctl.history.all()
-    assert [(s.run, s.repetition, s.is_trial) for s in runs] == [(1, 1, False), (2, None, True), (3, 2, False)]
+    assert win.saved.title.text() == "Repetition 2 completed!"
+    assert [(s.run, s.repetition) for s in ctl.history.all()] == [(1, 1), (2, 2)]
     assert [c for c, _, _ in llm.calls] == ["analysis", "generation"]
     on_disk = json.loads((ctl.logger.dir / "summaries.json").read_text(encoding="utf-8"))
-    assert [s["repetition"] for s in on_disk] == [1, None, 2]
+    assert [s["repetition"] for s in on_disk] == [1, 2] and all("is_trial" not in s for s in on_disk)
 
 
 def test_llm_shapes_groups_and_texts(session):
@@ -190,38 +192,35 @@ def test_llm_shapes_groups_and_texts(session):
     ctl, win, src = session(llm)
     play(ctl, win, src)
     assess(win, "compress")
-    wait_until(lambda: ctl.state == State.TRIAL_INTRO)
-    new = ctl.candidate
+    wait_until(lambda: ctl.state == State.CHANGE_NOTICE)
+    new = ctl.current_set
     covers = [s.covered() for s in new.steps]
     assert [2] in covers and [3] in covers and [0, 1] in covers
     assert any(" and " in s.text for s in new.steps if len(s.covered()) == 2)
     gen_prompt = next(p for c, p, _ in llm.calls if c == "generation")
     assert "keep" in gen_prompt.lower()
-    assert any("rewritten" in w.text.text() for w in win.trial_intro.findChildren(type(win.trial_intro.items_box.itemAt(0).widget())))
+    box = win.change_notice.items_box
+    assert any("rewritten" in box.itemAt(i).widget().text.text() for i in range(box.count()))
 
 
-def test_keep_hide_video_reject_then_hide_again_accept(session):
+def test_hide_video_then_show_it_again(session):
     llm = ScriptedLLM([0, 0])
     ctl, win, src = session(llm)
     play(ctl, win, src)
     assess(win, "keep", ["video"])
-    wait_until(lambda: ctl.state == State.TRIAL_INTRO)
+    wait_until(lambda: ctl.state == State.CHANGE_NOTICE)
     assert [c for c, _, _ in llm.calls] == ["analysis"]          # no generation for display-only changes
-    win.trial_intro.btn_reject.click()
-    assert ctl.state == State.PLAYING and ctl.current_set.version_level == 0
-    assert win.player.run_chip.text() == "Repetition 2"
-    play(ctl, win, src)
-    assess(win, "keep", ["video"])
-    wait_until(lambda: ctl.state == State.TRIAL_INTRO)
-    win.trial_intro.btn_accept.click()
     assert "video" in ctl.current_set.settings.hidden_elements
-    assert win.player.placeholders["video"].isVisible() and not win.player.video.isVisible()
+    notice(ctl, win)
+    win.player.go_next()                                         # step 2 (place) has a video
+    assert not win.player.video.isVisible()                       # hidden video: blank space, nothing drawn
+    win.player.go_back()
     play(ctl, win, src)
-    win.feedback.btn_revert.click()
-    assert ctl.current_set.version_level == 0 and not ctl.current_set.settings.hidden_elements
-    assert win.player.run_chip.text() == "Repetition 3"
+    assess(win, "keep", ["video"])                               # the same card now means "show again"
+    notice(ctl, win)
+    assert not ctl.current_set.settings.hidden_elements and win.player.run_chip.text() == "Repetition 3"
     decisions = [d.decision for d in ctl.decisions]
-    assert decisions == ["request", "reject", "request", "accept", "revert"]
+    assert decisions == ["request", "applied", "request", "applied"]
 
 
 def test_no_change_continues(session):
@@ -253,7 +252,7 @@ def test_feedback_every_n_and_time_only(session):
     assert ctl.state == State.PLAYING and ctl.repetition == 2       # no feedback after repetition 1
     play(ctl, win, src)
     assess(win, "compress")
-    wait_until(lambda: ctl.state == State.TRIAL_INTRO)
+    wait_until(lambda: ctl.state == State.CHANGE_NOTICE)
     payload = llm.calls[0][2]
     dumped = json.dumps(payload["run_summaries"])
     for f in GAZE_METRIC_FIELDS:
@@ -266,26 +265,20 @@ def test_identical_version_is_reused(session):
     ctl, win, src = session(llm)
     play(ctl, win, src)
     assess(win, "compress")
-    wait_until(lambda: ctl.state == State.TRIAL_INTRO)
-    win.trial_intro.btn_accept.click()
-    play(ctl, win, src)
-    win.feedback.btn_keep.click()
+    notice(ctl, win)
     v1 = ctl.current_set
     play(ctl, win, src)
     assess(win, "detail")
-    wait_until(lambda: ctl.state == State.TRIAL_INTRO)
-    win.trial_intro.btn_accept.click()
-    play(ctl, win, src)
-    win.feedback.btn_keep.click()
+    notice(ctl, win)
     assert ctl.current_set.settings.merge_level == 0
     play(ctl, win, src)
     assess(win, "compress")
-    wait_until(lambda: ctl.state == State.TRIAL_INTRO)
-    assert ctl.candidate is v1                                   # same structure -> same version object
+    wait_until(lambda: ctl.state == State.CHANGE_NOTICE)
+    assert ctl.current_set is v1                                 # same structure -> same version object
     assert len(ctl.versions) == 2                            # going back to level 0 reused v0 as well
 
 
-# --- observer, streak, calibration, drift ---------------------------------------------------------
+# --- observer, streak ---------------------------------------------------------------------------
 
 def test_observer_verdicts_feed_streak_and_metrics(session):
     ctl, win, src = session(ScriptedLLM([]))
@@ -304,54 +297,6 @@ def test_observer_verdicts_feed_streak_and_metrics(session):
     assert ctl.observe("correct") is None                        # not during the saved screen
     lines = (ctl.logger.dir / "observations.jsonl").read_text().splitlines()
     assert len(lines) == 3
-
-
-def _feed_calibration(ctl, win, src):
-    """Push gaze exactly on the active target until the check finishes."""
-    timer = QTimer()
-    timer.setInterval(10)
-
-    def tick():
-        cal = win.calibration
-        if 0 <= cal.index < len(cal.points):
-            src.push_xy(*cal.points[cal.index])
-
-    timer.timeout.connect(tick)
-    timer.start()
-    wait_until(lambda: ctl.pending_calibration is not None)
-    timer.stop()
-
-
-def test_calibration_gate_and_drift_check(session):
-    ctl, win, src = session(ScriptedLLM([]), calibration=True)
-    assert ctl.state == State.CALIBRATION and win.currentWidget() is win.calibration
-    ctl.calibration_decision("accepted")                     # ignored: no result yet
-    assert ctl.state == State.CALIBRATION
-    _feed_calibration(ctl, win, src)
-    rec = ctl.pending_calibration
-    assert rec.passed and rec.mean_error_deg is not None and rec.mean_error_deg < 0.1
-    ctl.calibration_decision("repeated")
-    assert ctl.state == State.CALIBRATION and len(ctl.calibrations) == 1
-    _feed_calibration(ctl, win, src)
-    ctl.calibration_decision("accepted")
-    assert ctl.state == State.PLAYING and ctl.repetition == 1
-    ctl.request_drift_check()
-    play(ctl, win, src)
-    assess(win, "keep")
-    assert ctl.state == State.CALIBRATION                    # drift check before repetition 2
-    ctl.calibration_decision("skipped")
-    assert ctl.state == State.PLAYING and ctl.repetition == 2
-    reasons = [(c.reason, c.decision) for c in ctl.calibrations]
-    assert reasons == [("start", "repeated"), ("start", "accepted"), ("drift", "skipped")]
-    assert len((ctl.logger.dir / "calibration.jsonl").read_text().splitlines()) == 3
-
-
-def test_calibration_without_gaze_fails(session):
-    ctl, win, src = session(ScriptedLLM([]), calibration=True)
-    wait_until(lambda: ctl.pending_calibration is not None)
-    assert not ctl.pending_calibration.passed and ctl.pending_calibration.mean_error_deg is None
-    ctl.calibration_decision("accepted")                     # the experimenter may still continue
-    assert ctl.state == State.PLAYING
 
 
 # --- intake, survey, end ----------------------------------------------------------------------------
@@ -397,12 +342,22 @@ def test_end_session_shows_survey_then_complete(session):
     play(ctl, win, src)
     ctl.end_session()
     assert ctl.state == State.SURVEY and win.currentWidget() is win.survey
-    assert not win.survey.btn_next.isEnabled()
+    usage = win.survey
+    assert usage.survey.id == "usage" and len(usage.usage_rows) == 3
+    assert len(usage.usage_rows[0][1].cards) == 1                  # one box per completed repetition
+    assert usage.btn_next.isEnabled()                              # "not used" is a valid answer
+    usage.btn_next.click()                                         # nothing ticked
+    assert win.survey.survey.id == "nasa_tlx" and not win.survey.btn_next.isEnabled()
     finish_survey(win)
     assert ctl.state == State.ENDED and win.currentWidget() is win.complete
-    survey = json.loads((ctl.logger.dir / "survey.json").read_text(encoding="utf-8"))
-    assert len(survey["answers"]) == 10 and survey["score"] == 50.0
-    assert ctl.logger.closed
+    surveys = json.loads((ctl.logger.dir / "survey.json").read_text(encoding="utf-8"))["surveys"]
+    by_id = {r["survey_id"]: r for r in surveys}
+    assert list(by_id) == ["usage", "nasa_tlx", "sus"]
+    assert by_id["usage"]["answers"] == {"usage_text_r1": 0, "usage_image_r1": 0, "usage_video_r1": 0}
+    assert by_id["usage"]["score"] is None
+    assert len(by_id["nasa_tlx"]["answers"]) == 6 and by_id["nasa_tlx"]["score"] == 4.0
+    assert len(by_id["sus"]["answers"]) == 10 and by_id["sus"]["score"] == 50.0
+    assert ctl.survey.survey_id == "sus" and ctl.logger.closed
 
 
 def test_force_end_mid_run(session):
@@ -440,19 +395,24 @@ def test_workspace_live_recordings_and_export(session, tmp_path):
     ws.live.mirror.grab()
     play(ctl, win, src)
     assess(win, "compress", ["video"])
-    wait_until(lambda: ctl.state == State.TRIAL_INTRO)
-    assert ws.live.fb_values["fb_removed"].text() == "video"
+    wait_until(lambda: ctl.state == State.CHANGE_NOTICE)
+    assert ws.live.fb_values["fb_removed"].text() == "video" and ws.live.fb_values["fb_status"].text() == "applied"
     tabs = ws.visualizations.tabs
     assert tabs.llm_list.count() == 2 and tabs.run_combo.count() == 1
     ws.live.overlay_check.setChecked(True)
     assert win.overlay.isVisible()
     ws.live.overlay_check.setChecked(False)
-    win.trial_intro.btn_accept.click()
+    ws._refresh_status()
+    assert ws.live.end_btn.isEnabled() and ws.live.tracker_chip.text().startswith("Tracker")
+    win.change_notice.btn_continue.click()
     play(ctl, win, src)
-    win.feedback.btn_keep.click()
+    assert ws.recordings.sessions and ws.recordings.sessions[0].participant_id == "E2E0001"
+    ws.show_page("recordings")
+    ws.recordings.table.selectRow(0)
+    assert not ws.recordings.btn_delete.isEnabled()              # the running session cannot be deleted
     ctl.force_end()
     ws._refresh_status()
-    assert not ws.end_btn.isEnabled()
+    assert not ws.live.end_btn.isEnabled()
 
     ws.show_page("recordings")
     rec = ws.recordings
@@ -477,6 +437,32 @@ def test_workspace_live_recordings_and_export(session, tmp_path):
     out = export_session(rec.sessions[0].folder)
     for name in ("runs.csv", "step_metrics.csv", "gaze.csv", "session_data.json", "verifications.csv"):
         assert (out / name).exists(), name
+    assert not (out / "calibration.csv").exists()
+    ws.close()
+
+
+def test_recording_delete_removes_folder_and_views(session, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    ws = make_workspace(make_cfg(tmp_path))
+    ctl, win, src = session(ScriptedLLM([]))
+    ws.attach(ctl)
+    play(ctl, win, src)
+    folder = ctl.logger.dir
+    ctl.force_end()
+    ws.recordings.set_live(None)
+    rec = ws.recordings
+    rec.refresh()
+    rec.table.selectRow(0)
+    rec.btn_open.click()
+    assert ws.visualizations.source.findData(str(folder.resolve())) >= 0
+    monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Cancel))
+    rec.table.selectRow(0)
+    rec.btn_delete.click()
+    assert folder.exists()                                        # cancelled: nothing deleted
+    monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
+    rec.btn_delete.click()
+    assert not folder.exists() and rec.sessions == []
+    assert ws.visualizations.source.findData(str(folder.resolve())) < 0
     ws.close()
 
 
@@ -484,12 +470,11 @@ def test_mock_llm_full_cycle(session):
     ctl, win, src = session(MockLLMClient())
     play(ctl, win, src)
     assess(win, "compress", ["gamification"])
-    wait_until(lambda: ctl.state == State.TRIAL_INTRO)
-    win.trial_intro.btn_accept.click()
+    wait_until(lambda: ctl.state == State.CHANGE_NOTICE)
+    assert win.change_notice.level_chip.isHidden()           # no level-up badge once gamification is off
+    notice(ctl, win)
     assert not win.player.badges.isVisible() and not win.player.text.gamified
-    play(ctl, win, src)
-    assert win.feedback.header.chip.isHidden()               # no star score without gamification
-    win.feedback.btn_keep.click()
+    assert win.player.gamification.isVisible()               # the gamification AOI stays, blank
     assert ctl.current_set.settings.merge_level >= 1
 
 

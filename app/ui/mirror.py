@@ -1,4 +1,4 @@
-"""Live stimulus mirror for the cockpit: a schematic of the participant screen (AOI layout from
+"""Live stimulus mirror for the Workspace: a schematic of the participant screen (AOI layout from
 config.yaml), the current step, hidden elements, and the live point of regard (POR).
 
 Samples arrive at the tracker rate (60-150 Hz); the widget only stores the latest sample and
@@ -18,7 +18,7 @@ from app.pipeline.aoi import AoiMap
 from app.ui.style import C, FONT_NAME, MONO_NAME
 
 REPAINT_MS = 33
-ELEMENT_OF_AOI = {"text": "text", "image": "image", "video": "video"}
+ELEMENT_OF_AOI = {"text": "text", "image": "image", "video": "video", "gamification": "gamification"}
 
 
 class StimulusMirror(QWidget):

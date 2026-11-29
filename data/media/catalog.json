@@ -12,16 +12,6 @@
       ]
     },
     {
-      "id": "step0_method_pick",
-      "type": "video",
-      "path": "placeholder/step0_method_pick.mp4",
-      "role": "method",
-      "description": "Looping video: a hand picks up the red 2x4 brick.",
-      "tags": [
-        "placeholder"
-      ]
-    },
-    {
       "id": "step1_position_P1",
       "type": "image",
       "path": "placeholder/step1_position_P1.png",
@@ -47,16 +37,6 @@
       "path": "placeholder/step2_part_yellow_2x2.png",
       "role": "part",
       "description": "Photo of one yellow 2x2 Duplo brick.",
-      "tags": [
-        "placeholder"
-      ]
-    },
-    {
-      "id": "step2_method_pick",
-      "type": "video",
-      "path": "placeholder/step2_method_pick.mp4",
-      "role": "method",
-      "description": "Looping video: a hand picks up a yellow 2x2 brick.",
       "tags": [
         "placeholder"
       ]
@@ -92,16 +72,6 @@
       ]
     },
     {
-      "id": "step4_method_pick",
-      "type": "video",
-      "path": "placeholder/step4_method_pick.mp4",
-      "role": "method",
-      "description": "Looping video: a hand picks up the second yellow 2x2 brick.",
-      "tags": [
-        "placeholder"
-      ]
-    },
-    {
       "id": "step5_position_P3",
       "type": "image",
       "path": "placeholder/step5_position_P3.png",
@@ -127,16 +97,6 @@
       "path": "placeholder/step6_part_blue_2x4.png",
       "role": "part",
       "description": "Photo of one blue 2x4 Duplo brick.",
-      "tags": [
-        "placeholder"
-      ]
-    },
-    {
-      "id": "step6_method_pick",
-      "type": "video",
-      "path": "placeholder/step6_method_pick.mp4",
-      "role": "method",
-      "description": "Looping video: a hand picks up the blue 2x4 brick.",
       "tags": [
         "placeholder"
       ]

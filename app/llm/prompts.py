@@ -76,6 +76,11 @@ def build_analysis_prompt(
         "run_summaries": [summary_for_condition(s, condition) for s in summaries],
     }
     schema = AnalysisResult.model_json_schema()
+    # Narrow the level enum to the allowed values, so structured output (Ollama, Gemini) cannot
+    # return a forbidden level (seen with qwen3.5: "be conservative" -> level 0 on 'compress').
+    allowed = payload["allowed_target_merge_levels"]
+    if allowed:
+        schema["properties"]["target_merge_level"]["enum"] = list(allowed)
     data_doc = templates.get("fields_timing") + "\n" + templates.get(
         "fields_gaze" if condition == "gaze" else "fields_time_only")
     prompt = templates.render(

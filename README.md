@@ -1,12 +1,12 @@
 # Gaze-Adaptive Assembly Instructions
 
-This is a research prototype for a lab study on step-by-step Duplo assembly instructions. A participant works through the steps while a GazePoint GP3 eye tracker records where they look and a USB camera photographs the board after every step. After each repetition, the participant rates the layout and says what they want changed. An LLM then turns that request into a new instruction version: it decides which steps to combine and rewrites the step texts. The participant tries the new version in a **trial run**, which does not count as a repetition, and then keeps it or reverts.
+This is a research prototype for a lab study on step-by-step Duplo assembly instructions. A participant works through the steps while a GazePoint GP3 eye tracker records where they look and a USB camera photographs the board after every step. After each repetition, the participant rates the layout and says what they want changed. An LLM then turns that request into a new instruction version: it decides which steps to combine and rewrites the step texts. The change is applied right away: a short notice tells the participant what changed, and the next repetition uses the new version. There is no trial run and nothing to accept or reject, because the participant asked for the change.
 
 There are two windows:
 
 | Window | Who | What |
 |---|---|---|
-| **Participant window** | participant (tracked monitor, fullscreen) | intake, eye-tracker check, repetitions, feedback, trial runs and the final questionnaire |
+| **Participant window** | participant (tracked monitor, fullscreen) | intake, repetitions, feedback, change notices and the final questionnaire |
 | **Workspace** | experimenter / study designer (second monitor) | a sidebar with **Live**, **Recordings**, **Enrichments**, **Visualizations** and **Downloads** |
 
 The app runs in two study conditions:
@@ -77,7 +77,8 @@ The Workspace shows how often the model agreed with the observer (see §5), so y
    - the **camera**: `usb` with a device, `mock` or `off`
    - the **step checker**: `gemini`, `ollama`, `mock` or `off`
    - gamification on or off at the start
-   - whether the eye-tracker check runs first
+
+   The eye tracker is calibrated in **Gazepoint Control** before the session; the app has no calibration of its own.
 2. **Intake:** the participant enters:
    - a 7-character ID (A–Z and 0–9)
    - age, typed as a number
@@ -85,40 +86,38 @@ The Workspace shows how often the model agreed with the observer (see §5), so y
    - the item to build, if more than one set exists
 
    An ID that already has a session folder is rejected.
-3. **Eye-tracker check:** a ring collapses on each target in turn. In Live, the experimenter chooses **Accept & start**, **Repeat check** or **Skip check**.
-4. **Player:** "Next" is a mouse click or the `input.next_key` key (a USB buzzer mapped to Space works). After every "Next", the board is photographed and checked **in the background**, so the participant never waits (see §5).
-5. **"Repetition N completed!" → assessment:**
+3. **Player:** "Next" is a mouse click or the `input.next_key` key (a USB buzzer mapped to Space works). After every "Next", the board is photographed and checked **in the background**, so the participant never waits (see §5).
+4. **"Repetition N completed!" → assessment:**
    - Part 1: difficulty, and compact Yes / No / More detailed.
    - Part 2: remove (or show again) videos, text, images or gamification.
-6. If something should change, the LLM processes the request. The **trial intro** explains the change, then the participant does the **trial run** and chooses **Keep** or **Back to previous version**.
-7. **End session** shows the final questionnaire (SUS), then "Session complete". **Ctrl+Shift+Q** in the participant window ends the session immediately, without the questionnaire.
+5. If something should change, the LLM processes the request. The **change notice** shows the LLM's short message and what changed; **Continue** starts the next repetition with the new version. A hidden element leaves blank space in its AOI.
+6. **End session** shows the final questionnaire (SUS), then "Session complete". **Ctrl+Shift+Q** in the participant window ends the session immediately, without the questionnaire.
 
-Every run gets a `run` number. Only regular runs get a `repetition` number, so a trial never shifts "Repetition N".
+Every run is a regular repetition, so `run` and `repetition` are equal.
 
 ## 3. The Workspace
 
 | Section | Contents |
 |---|---|
-| **Live** | Pre-flight settings and hardware telemetry: tracker, sample rate, camera. These collapse while a session runs. **Stimulus mirror**: AOIs, current step and the live point of regard. **Camera check**: reference image and board photo side by side, the verdict with confidence, Correct / Error to confirm or correct it, and a **Needs review** queue. **Observer verification** (Ctrl+1 / Ctrl+2), the participant's latest answers, and the calibration gate. The header shows the tracker, state, participant, run, the number of checks to review, Drift check, Export and End session. |
-| **Recordings** | Every stored session, newest first, with a thumbnail of its last board photo, the time spent assembling, the date, condition, runs and status. You can filter the list, see the details of a selected session, and use **Open in Visualizations**, Show in folder and Export. |
+| **Live** | **Session container:** pre-flight settings and hardware telemetry (tracker, sample rate, camera) with **Start session**; while a session runs these collapse to the live **tracker** status, the session summary and **End session**. **Live verification container** (one job: is the step done right?): the **stimulus mirror** (AOIs, current step, live point of regard), the **camera check** (reference image and board photo side by side, verdict with confidence, Correct / Error to confirm or correct it, **Needs review** queue) and **observer verification** (Ctrl+1 / Ctrl+2). Beside it: the participant's latest answers. The header only shows state, participant, run and the number of checks to review. |
+| **Recordings** | Every stored session, newest first, with a thumbnail of its last board photo, the time spent assembling, the date, condition, runs and status. You can filter the list, see the details of a selected session, and use **Open in Visualizations**, Show in folder, **Export package** and **Delete recording** (removes the folder with everything in it after a confirmation; the running session cannot be deleted). |
 | **Enrichments** | **Instruction sets** (steps, text, MTM time, media, reference image); **Media library** (files plus a one-sentence description for the LLM); **Reference images** (one photo per step of the correct board after that step, imported or taken with the camera using the live preview); **LLM rules**. Everything is validated and saved as JSON. |
 | **Visualizations** | Shows the live session or any recording. **Runs**: step time vs. MTM, AOI dwell and the metrics table. **Analytics**: time across runs, **errors per run**, steps with errors, intake answers and SUS score. **Camera checks**: every check with photo vs. reference, and how often the model agreed with the observer. **LLM calls**: the full prompt and raw output. **Decisions & versions**. |
-| **Downloads** | Every file the app produces, by session (logs, summaries, photos, versions, exports) plus app files (config, instruction sets, media library, rules, prompts, logs, AOI layouts). You can open a file, show it in its folder, save a copy, export a session package, or **export the AOI layout** as JSON and PNG. |
+| **Downloads** | Every file the app produces, by session (logs, summaries, photos, versions, exports) plus app files (config, instruction sets, media library, rules, prompts, logs, AOI layouts). You can open a file, show it in its folder, save a copy, or **export the AOI layout** as JSON and PNG. Session packages are exported in Recordings. |
 
 ## 4. Gamification (can be removed by the participant)
 
-All elements sit inside the existing AOIs, so the gaze data stays comparable whether gamification is on or off.
+The chips have their own **gamification AOI** (top right). It stays in place as blank space when gamification is off, so the gaze data stays comparable. The progress AOI holds only "Step X of N" and the step track.
 
 | Element | Where | Behaviour |
 |---|---|---|
-| **Guide** | text AOI | A builder with a Duplo-yellow hard hat who *says* each step in a speech bubble. The mouth moves for `speak_s` after a new step, then smiles. The eyes look at the participant and blink. |
-| **Step track** | progress AOI | One segment per step (done / current / to come). It is green during a trial run. |
-| **Streak** | progress row | Counts steps verified correct in a row, by the observer or the camera (or repetitions without "Back", depending on `streak_mode`). It flashes when it grows. |
-| **Points** | progress row | `points_per_step` once per step, plus `points_correct_bonus` when a step is verified correct. Going Back and pressing Next again doesn't earn the points twice. |
-| **Cheers** | small tag on the speech bubble | Only at the `cheer_streaks` milestones (3, 5, 10), shown for `cheer_s` seconds |
-| **Level** | progress row | Level 0 Base, 1 Compact, 2 Pro (follows the merge level). Unlocking a level is shown on the trial intro. |
+| **Guide** | text AOI | A builder with a Duplo-yellow hard hat who *says* each step; the text sits in a cloud bubble with "STEP n" above it. The mouth moves for `speak_s` after a new step, then smiles. The eyes blink. |
+| **Repetition** | gamification AOI | "Repetition N" |
+| **Streak** | gamification AOI | Counts steps verified correct in a row, by the observer or the camera (or repetitions without "Back", depending on `streak_mode`). It flashes when it grows. |
+| **Points** | gamification AOI | `points_per_step` once per step, plus `points_correct_bonus` when a step is verified correct. Going Back and pressing Next again doesn't earn the points twice. |
+| **Level** | gamification AOI | Level 0 Base, 1 Compact, 2 Pro (follows the merge level). Unlocking a level is shown on the change notice. |
+| **Cheers** | small tag on the cloud bubble | Only at the `cheer_streaks` milestones (3, 5, 10), shown for `cheer_s` seconds |
 | **Run results** | "Repetition completed" screen | New personal best, steps verified correct, points earned in this run |
-| **Trial stars** | trial feedback | Stars from the time vs. the MTM reference |
 
 All values are in `config.yaml` → `gamification`.
 
@@ -138,16 +137,72 @@ Reference images are made in **Enrichments → Reference images**: take a photo 
 
 - **Click-through:** gaze `mouse`, LLM `mock`, camera `mock`, checker `mock`, and `--windowed`. The mock camera "photographs" the reference image; `camera.mock_error_every_n` simulates assembly errors.
 - **Fake tracker:** gaze `mock` starts a fake GP3 TCP server on port 4343. To run it on its own: `.venv\Scripts\python -m app.gaze.mock_server --port 4343 --rate 60`.
-- **Automated tests** (headless, no hardware, no network): `.venv\Scripts\python -m pytest -q`. Last run: **162 passed**. They cover:
-  - the trial-numbering rule
+- **Automated tests** (headless, no hardware, no network): `.venv\Scripts\python -m pytest -q`. Last run: **180 passed**. They cover:
+  - a requested change is applied right away (no trial run), hidden elements leave blank space
   - LLM plan and generation, and time-only stripping
   - the full loop and intake validation
   - the camera check: every step photographed and checked, review queue, priorities, missing references, camera failures, session end waiting for running checks, archive and export
   - the vision clients and strict validation, using a fake Ollama server
-  - the Workspace pages
+  - the Workspace pages, including deleting a recording (only real recording folders, never the live one)
   - gamification rules (points once per step, cheers, personal best)
   - break tests (path traversal, hostile file names, corrupt files, HTML injection)
   - that every text key used in the code exists
+  - shadow advice: features, rules, strict validation of the LLM answer, logging after every repetition
+  - study export workbook, duplicate detection, prior-study read / summarize / replay, LLM dry run
+
+## 6a. Rule-based vs. LLM-based adaptation (shadow advice)
+
+After **every** repetition two deciders answer the same question - *should the instructions be adapted now, and how?* - from the **same features** and in the **same answer format** (`adapt_now`, `action`: none / merge / hide_text / hide_image / hide_video, `confidence`, `reason`):
+
+| Decider | How it decides | Where to edit |
+|---|---|---|
+| **Rule engine** | explicit thresholds: not before repetition 3, a pause after a change, no errors, time stable (±10 %) for 2 repetitions (more if far above the MTM time), a content share below its threshold for 2 repetitions | `data/rules/rule_engine.json` (DRAFT) |
+| **LLM** | soft guidance plus the learning curve of the earlier study as reference | `data/prompts/advice.txt` |
+
+Both are **logged only** (`advice.jsonl`, LLM prompt and raw answer in `llm_calls.jsonl`); the participant's flow does not change. The features are computed in code (time change vs. the previous repetition, stable flags, shares, MTM ratio, errors), so the LLM never has to do arithmetic. In `time_only` every gaze value is removed for both. Analytics shows when each first proposed a change; the Study export has all of them. Switch with `advice.rules` / `advice.llm` in `config.yaml`.
+
+## 6b. Using the earlier study
+
+```powershell
+.venv\Scripts\python -m tools.prior_study summarize ..\Results_Combined.xlsx     # -> data/reference/prior_study.json
+.venv\Scripts\python -m tools.prior_study replay ..\Results_Combined.xlsx       # rules on all participants
+.venv\Scripts\python -m tools.prior_study replay ..\Results_Combined.xlsx --llm ollama --group BUB --max-participants 3
+```
+
+- `summarize` stores only **aggregates** (median / mean / SD per group and repetition; no rows, no initials). It drops the duplicated participant and reads the back-button frames correctly (their headers are mislabelled in the workbook).
+- `replay` runs the rule engine (and optionally the LLM) repetition by repetition over every participant and writes `exports/prior_replay_<stamp>/` (`replay_decisions.csv`, `first_adaptation.csv`, agreement rules vs. LLM). Use it to tune `rule_engine.json` before the study. The old study used a different task (FischerTechnik, 26 steps) and had no adaptation, MTM times or error data.
+
+## 6c. Testing a real LLM without a participant
+
+```powershell
+.venv\Scripts\python -m tools.llm_dryrun --latest --llm ollama --call both     # or --llm gemini, or a session folder
+```
+
+For every repetition of a recording it sends the advice call (and the layout-analysis call where the participant asked for a change) and prints validity, decision, reason and response time; the report goes to `exports/llm_dryrun_<stamp>.json`.
+
+- **Gemini:** create a key in Google AI Studio, `setx GEMINI_API_KEY "<key>"`, open a new terminal, check with `--check`.
+- **Ollama:** update Ollama (Qwen 3.5 needs a newer version than 0.21), `ollama pull qwen3.5:9b`, set `llm.ollama.model` and `verification.ollama_model` to it. For thinking models set `llm.ollama.think: false` if answers are slow or not valid JSON.
+- Only step times, gaze shares, errors and the layout request are sent - never the participant ID or questionnaire answers.
+
+## 6d. Study export (for the analysis)
+
+Workspace → Recordings → **Study export (all recordings)**, or `.venv\Scripts\python -m tools.study_export`. Writes `exports/study_<stamp>/study_<stamp>.xlsx` plus one CSV per sheet:
+
+| Sheet | Content |
+|---|---|
+| README | what every sheet and column means |
+| Participants | one row per recording (like the earlier study's main table): `Time_<r>`, `Rel_<r>`, `Share_<aoi>_<r>`, `Instr_no_buttons_<r>`, errors, back presses, step times `D<r>_<s>`, questionnaire scores and items, first adaptation per source |
+| Steps | one row per recording × repetition × step: dwell per AOI, transitions, revisits, errors |
+| Runs | one row per recording × repetition, including version and MTM ratio |
+| Adaptations | participant requests, applied changes and every shadow advice |
+| Summary | mean / SD / median per condition and repetition |
+| Data quality | completeness, valid gaze share, invalid LLM answers, duplicate recordings, repeated IDs |
+
+Everything is computed from the raw logs, so re-exporting after excluding a recording reproduces all numbers. Shares are time-based (gaze samples weighted by step duration), not frame counts.
+
+## 6e. Questionnaires at the end
+
+`post_survey.surveys` in `config.yaml` (shown in this order): **usage** - which content (text / images / video) the participant remembers using in each repetition (compare with the measured gaze); **nasa_tlx** - workload, 6 items on 1-10 (the same range as the earlier study's workload items); **sus**. All are JSON files in `data/surveys/` and are saved in `survey.json`.
 
 ## 7. Session output
 
@@ -163,7 +218,8 @@ Each session writes `sessions/<participant_id>_<YYYYmmdd_HHMMSS>/`:
 | `verifications.jsonl` | every camera check: photo, reference, model, verdict, confidence, reason, review |
 | `photos/` | board photos (one per step and run) |
 | `llm_calls.jsonl` | every LLM call: full prompt, raw response, validation, latency |
-| `decisions.jsonl`, `calibration.jsonl`, `survey.json`, `versions/` | decisions, eye-tracker checks, questionnaire, instruction versions |
+| `decisions.jsonl`, `survey.json`, `versions/` | decisions (continue / request / applied), questionnaires, instruction versions |
+| `advice.jsonl` | shadow advice after every repetition: features, rule engine decision, LLM decision |
 
 Writes are atomic, and the loader tolerates damaged records and older session formats. **Export** writes CSVs (incl. `verifications.csv`) and `session_data.json`.
 
@@ -171,7 +227,7 @@ Writes are atomic, and the loader tolerates damaged records and older session fo
 
 | What | Where |
 |---|---|
-| All settings: AOIs, keys, ID pattern, intake, calibration, loop, gamification, camera, verification, LLMs, limits, logging | `config.yaml` (or the file in env `GAZE_APP_CONFIG`) |
+| All settings: AOIs, keys, ID pattern, intake, loop, gamification, camera, verification, LLMs, limits, logging | `config.yaml` (or the file in env `GAZE_APP_CONFIG`) |
 | Every user-visible text | `data/locale/en.json` |
 | Colours, fonts, chart palette, icons | `data/theme.json` |
 | Instruction sets, media library, reference images, LLM rules | Workspace → **Enrichments** (stored as JSON under `data/`) |
@@ -201,7 +257,7 @@ The script runs the tests first. It then builds `dist\GazeAdaptiveStudy\GazeAdap
 - **TODO-VERIFY (live GP3):** the Open Gaze API names in `config.yaml` were checked against the *Open Gaze API Ver. 2.0* PDF, but not yet against a real GP3.
 - **Camera position:** mount the USB camera so it sees the whole board from above. Take the reference images from exactly that position, and check the photos in Live during a pilot run.
 - **Step checker:** run a pilot with the chosen vision model. Review its checks and look at the agreement shown in Visualizations → Camera checks. Adjust `verification.threshold` if needed.
-- **Eye-tracker check geometry:** set `calibration.screen_width_cm`, `viewing_distance_cm` and `max_error_deg`.
+- **Eye tracker:** calibrate in Gazepoint Control before every participant and select the participant's monitor there.
 - **Rules and prompts:** `analysis_rules.json` is marked **DRAFT**.
 - **Monitor:** set `screen.monitor_index` to the tracked monitor.
 
@@ -214,17 +270,19 @@ app/
   models/      pydantic models: instruction, gaze, metrics, LLM I/O, logs, content, verification
   camera/      board camera: USB webcam (Qt Multimedia), mock, off
   vision/      step checker: Gemini / Ollama / mock clients, check job + validation, background queue
-  ui/          participant: intake, calibration, player (speaking guide), saved, assessment, analysing,
-               trial intro, trial feedback, survey; Workspace: workspace, live_page, recordings_page,
+  ui/          participant: intake, player (speaking guide), saved, assessment, analysing,
+               change notice, survey; Workspace: workspace, live_page, recordings_page,
                enrichments, visualizations_page (session_tabs, charts), downloads_page, mirror,
                setup_screen, workspace_widgets; style, icons (QtAwesome), theme
   gaze/        source interface, GP3 client, mouse source, mock server
-  pipeline/    AOI mapping, logger, preprocessing, summaries, verdicts, calibration, archive, export,
+  pipeline/    AOI mapping, logger, preprocessing, summaries, verdicts, archive (incl. delete), export,
+               study export,
                AOI layout export
   llm/         client interface, factory, Gemini, Ollama, mock, prompts, validation
+  advice/      shadow advice: features, rule engine, LLM advice call, prior-study reference
   loop/        controller (session state machine)
 data/          instruction_sets/, media/ (+ catalog.json, references/), rules/, prompts/, locale/, surveys/
 packaging/     PyInstaller spec + build script
 tests/         pytest suite
-tools/         placeholder media + reference image generator
+tools/         placeholder media generator, prior_study (summarize / replay), llm_dryrun, study_export
 ```

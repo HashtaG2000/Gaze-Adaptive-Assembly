@@ -176,7 +176,7 @@ class IntakeScreen(ScaledScreen):
         right.setVisible(len(self.sets) != 1)   # a single item is selected automatically
 
         self.error = label("", "error")
-        self.btn_start = button(t("intake.proceed_calibration") + "  ", "primary", "next", trailing=True)
+        self.btn_start = button(t("intake.proceed_start") + "  ", "primary", "next", trailing=True)
         self.btn_start.clicked.connect(self._submit)
         buttons = QHBoxLayout()
         buttons.addWidget(self.error, 1)
@@ -191,9 +191,6 @@ class IntakeScreen(ScaledScreen):
         self.reset()
 
     # --- public -------------------------------------------------------------------------
-    def set_calibration_next(self, enabled: bool) -> None:
-        self.btn_start.setText((t("intake.proceed_calibration") if enabled else t("intake.proceed_start")) + "  ")
-
     def reset(self) -> None:
         self.pid.clear()
         for q in self.questions:

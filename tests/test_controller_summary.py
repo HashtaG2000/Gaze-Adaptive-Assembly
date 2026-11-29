@@ -1,6 +1,5 @@
 """Controller builds a RunSummary per repetition from live player events + gaze (headless)."""
 import json
-from pathlib import Path
 
 from app import clock
 from app.config import PROJECT_ROOT, load_config
@@ -43,7 +42,7 @@ def test_two_repetitions_produce_summaries(qapp, tmp_path):
     ctl = SessionController(cfg, window, lambda name: MockLLMClient())
     src = ScriptedSource()
     src.start()
-    choice = SetupChoice("T000001", BASE_SET, iset, "gaze", "mouse", "mock", calibration=False)
+    choice = SetupChoice("T000001", BASE_SET, iset, "gaze", "mouse", "mock")
     ctl.start_session(choice, src)
 
     for rep in (1, 2):

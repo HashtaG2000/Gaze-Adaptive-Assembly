@@ -12,7 +12,7 @@ from app.pipeline.preprocess import compute_step_metrics
 
 def build_run_summary(
     run: int,
-    repetition: Optional[int],
+    repetition: int,
     iset: InstructionSet,
     samples: list[GazeSample],
     events: list[StepEvent],
@@ -20,7 +20,6 @@ def build_run_summary(
     min_visit_ms: int = 0,
     observations: Optional[list[tuple[int, str]]] = None,
 ) -> RunSummary:
-    """repetition=None marks a trial run."""
     steps = compute_step_metrics(iset, samples, events, aoi_map, min_visit_ms, observations)
     totals = RunTotals(
         total_duration_s=round(sum(s.duration_s for s in steps), 3),
@@ -29,7 +28,7 @@ def build_run_summary(
         total_observer_errors=sum(s.observer_errors for s in steps),
     )
     return RunSummary(
-        run=run, repetition=repetition, is_trial=repetition is None, instruction_set_id=iset.id,
+        run=run, repetition=repetition, instruction_set_id=iset.id,
         version_level=iset.version_level, settings=iset.settings, steps=steps, totals=totals,
     )
 
@@ -84,9 +83,6 @@ class SummaryHistory:
 
     def get(self, run: int) -> Optional[RunSummary]:
         return self._by_run.get(run)
-
-    def regular(self) -> list[RunSummary]:
-        return [s for s in self._runs if not s.is_trial]
 
     def __len__(self) -> int:
         return len(self._runs)

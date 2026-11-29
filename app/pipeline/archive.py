@@ -1,13 +1,14 @@
-"""Stored sessions: index (cached) and read-only loading for the cockpit.
+"""Stored sessions: index (cached), read-only loading for the Workspace, and deletion.
 
 The index reads only session.json and summaries.json of each folder and caches them by file
-mtime, so reopening the session browser is instant even with many sessions. Loading tolerates
+mtime, so reopening Recordings is instant even with many sessions. Loading tolerates
 partially written or corrupted files and sessions written by older app versions.
 """
 from __future__ import annotations
 
 import logging
 import re
+import shutil
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -17,9 +18,9 @@ from pydantic import ValidationError
 
 from app.core.files import FileCache, read_json
 from app.models import (
-    CalibrationRecord, DecisionRecord, InstructionSet, LLMCallRecord, ObservationRecord, RunSummary, SurveyRecord,
-    VerificationRecord,
+    DecisionRecord, InstructionSet, LLMCallRecord, ObservationRecord, RunSummary, SurveyRecord, VerificationRecord,
 )
+from app.models.advice import AdviceRecord
 from app.pipeline.export import read_jsonl
 from app.pipeline.summary import SummaryHistory
 
@@ -101,13 +102,31 @@ def participant_exists(sessions_root: Path, pid: str) -> bool:
     return root.is_dir() and any(d.is_dir() and d.name.startswith(f"{pid}_") for d in root.iterdir())
 
 
-# --- legacy adapters (sessions written before run numbering existed) -------------------------------
+def sus_record(records: list[SurveyRecord]) -> Optional[SurveyRecord]:
+    return next((r for r in records if r.survey_id == "sus"), None)
+
+
+def delete_session(sessions_root: Path, folder: Path) -> None:
+    """Delete one recording folder with everything in it (logs, photos, versions, exports).
+    Only a session folder directly inside sessions_root is accepted, never anything else."""
+    root, target = Path(sessions_root).resolve(), Path(folder).resolve()
+    if target.parent != root or not FOLDER_RE.match(target.name) or not (target / "session.json").is_file():
+        raise ValueError(f"not a recording folder: {folder}")
+    shutil.rmtree(target)
+    _json_cache.invalidate()
+
+
+# --- legacy adapters (sessions written by older app versions) --------------------------------------
+class _LegacyTrialRun(ValueError):
+    """Trial runs existed in older versions only; they are left out of the archive view."""
+
+
 def _upgrade_summary(d: dict) -> dict:
+    d = dict(d)
     if "run" not in d:
-        d = dict(d)
         d["run"] = d.get("repetition") or 1
-        if d.get("is_trial"):
-            d["repetition"] = None
+    if d.pop("is_trial", False) or d.get("repetition") is None:
+        raise _LegacyTrialRun
     return d
 
 
@@ -120,17 +139,18 @@ def _upgrade_run_field(d: dict) -> dict:
 
 @dataclass
 class ArchivedSession:
-    """Read-only view of a stored session, shaped like the live controller for the cockpit."""
+    """Read-only view of a stored session, shaped like the live controller for the Workspace."""
     dir: Path
     meta: dict[str, Any]
     history: SummaryHistory = field(default_factory=SummaryHistory)
     llm_calls: list[LLMCallRecord] = field(default_factory=list)
     decisions: list[DecisionRecord] = field(default_factory=list)
     observations: list[ObservationRecord] = field(default_factory=list)
-    calibrations: list[CalibrationRecord] = field(default_factory=list)
     verifications: list[VerificationRecord] = field(default_factory=list)   # last line per check id
+    advice: list[AdviceRecord] = field(default_factory=list)
     versions: list[InstructionSet] = field(default_factory=list)
-    survey: Optional[SurveyRecord] = None
+    survey: Optional[SurveyRecord] = None              # the SUS (shown in Analytics)
+    surveys: list[SurveyRecord] = field(default_factory=list)   # every questionnaire
     problems: list[str] = field(default_factory=list)
 
     @property
@@ -159,15 +179,17 @@ def load_session(folder: Path) -> ArchivedSession:
     for d in sorted((x for x in summaries if isinstance(x, dict)), key=lambda x: x.get("run", x.get("repetition", 0))):
         try:
             s.history.add(RunSummary.model_validate(_upgrade_summary(d)))
+        except _LegacyTrialRun:
+            s.problems.append("summaries: a trial run of an older app version is left out")
         except (ValidationError, ValueError):
             s.problems.append("summaries: skipped an unreadable run")
     s.llm_calls = _parse_list(read_jsonl(folder / "llm_calls.jsonl"), LLMCallRecord, _upgrade_run_field, s.problems, "llm_calls")
     s.decisions = _parse_list(read_jsonl(folder / "decisions.jsonl"), DecisionRecord, _upgrade_run_field, s.problems, "decisions")
     s.observations = _parse_list(read_jsonl(folder / "observations.jsonl"), ObservationRecord, None, s.problems, "observations")
-    s.calibrations = _parse_list(read_jsonl(folder / "calibration.jsonl"), CalibrationRecord, None, s.problems, "calibration")
     checks = _parse_list(read_jsonl(folder / "verifications.jsonl"), VerificationRecord, None, s.problems,
                          "verifications")
     s.verifications = list({v.id: v for v in checks}.values())   # a review rewrites its check
+    s.advice = _parse_list(read_jsonl(folder / "advice.jsonl"), AdviceRecord, None, s.problems, "advice")
     vdir = folder / "versions"
     if vdir.is_dir():
         for p in sorted(vdir.glob("v*.json")):
@@ -178,8 +200,7 @@ def load_session(folder: Path) -> ArchivedSession:
                 s.problems.append(f"versions: {p.name} unreadable")
     survey = _cached_json(folder / "survey.json")
     if isinstance(survey, dict):
-        try:
-            s.survey = SurveyRecord.model_validate(survey)
-        except ValidationError:
-            s.problems.append("survey.json unreadable")
+        raw = survey.get("surveys") if "surveys" in survey else [survey]    # older sessions: one record
+        s.surveys = _parse_list(raw if isinstance(raw, list) else [], SurveyRecord, None, s.problems, "survey")
+        s.survey = sus_record(s.surveys)
     return s

@@ -27,8 +27,7 @@ class GazeStatus:
 
 
 class GazeSource(QObject):
-    sample = Signal(object)   # GazeSample
-    status_changed = Signal(object)  # GazeStatus, emitted on connect/disconnect/error
+    sample = Signal(object)   # GazeSample (status() is polled by the setup screen and the Workspace)
 
     name: str = "abstract"
 
@@ -58,7 +57,6 @@ class GazeSource(QObject):
         self._message = message
         if not connected:
             self._recent.clear()
-        self.status_changed.emit(self.status())
 
     def _emit_sample(self, s: GazeSample) -> None:
         self._recent.append(s.t)

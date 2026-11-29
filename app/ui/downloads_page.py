@@ -5,8 +5,8 @@
                application log
 
 Folders are listed lazily (on expand), so the page opens instantly with many sessions.
-Actions: open, show in folder, save a copy elsewhere, export a session package, export the AOI
-layout. Only files inside the app's own folders are listed.
+Actions: open, show in folder, save a copy elsewhere, export the AOI layout. Session packages are
+exported in Recordings. Only files inside the app's own folders are listed.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ from app.pipeline.aoi_export import export_aoi_layout
 from app.pipeline.archive import list_sessions
 from app.ui.icons import icon
 from app.ui.style import C
-from app.ui.workspace_widgets import btn, export_dir, plain
+from app.ui.workspace_widgets import btn, plain
 
 PATH_ROLE = Qt.ItemDataRole.UserRole
 LOADED_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -63,20 +63,18 @@ class DownloadsPage(QWidget):
         self.btn_open = btn(t("workspace.dl_open"), "play")
         self.btn_folder = btn(t("workspace.open_folder"), "sessions")
         self.btn_copy = btn(t("workspace.dl_copy"), "copy")
-        self.btn_export = btn(t("cockpit.export"), "export")
         self.btn_aoi = btn(t("workspace.dl_aoi"), "steps")
         self.btn_refresh = btn(t("archive.refresh"), "refresh")
         self.btn_open.clicked.connect(self._open)
         self.btn_folder.clicked.connect(self._show_in_folder)
         self.btn_copy.clicked.connect(self._save_copy)
-        self.btn_export.clicked.connect(self._export_session)
         self.btn_aoi.clicked.connect(self._export_aoi)
         self.btn_refresh.clicked.connect(self.refresh)
         row = QHBoxLayout()
         for b in (self.btn_open, self.btn_folder, self.btn_copy):
             row.addWidget(b)
         row.addStretch(1)
-        for b in (self.btn_export, self.btn_aoi, self.btn_refresh):
+        for b in (self.btn_aoi, self.btn_refresh):
             row.addWidget(b)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -151,22 +149,12 @@ class DownloadsPage(QWidget):
         raw = items_[0].data(0, PATH_ROLE) if items_ else None
         return Path(raw) if raw else None
 
-    def _session_of(self, path: Optional[Path]) -> Optional[Path]:
-        if path is None:
-            return None
-        try:
-            rel = path.resolve().relative_to(self.sessions_root.resolve())
-        except ValueError:
-            return None
-        return self.sessions_root / rel.parts[0] if rel.parts else None
-
     def _selection(self) -> None:
         path = self.selected_path()
         exists = path is not None and path.exists()
         self.btn_open.setEnabled(exists)
         self.btn_folder.setEnabled(exists)
         self.btn_copy.setEnabled(exists and path.is_file())
-        self.btn_export.setEnabled(self._session_of(path) is not None)
         self.info.setText(str(path) if path else t("workspace.dl_hint"))
 
     # --- actions -----------------------------------------------------------------------------
@@ -191,11 +179,6 @@ class DownloadsPage(QWidget):
             shutil.copy2(path, target)
         except OSError as exc:
             QMessageBox.critical(self, t("workspace.dl_copy"), str(exc))
-
-    def _export_session(self) -> None:
-        folder = self._session_of(self.selected_path())
-        if folder is not None and export_dir(folder, self) is not None:
-            self.refresh()
 
     def _export_aoi(self) -> None:
         try:

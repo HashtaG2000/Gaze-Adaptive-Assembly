@@ -1,5 +1,5 @@
 Gaze fields per step (AOI = fixed screen area of one element; positions never change):
-- dwell_pct: % of the step's gaze samples per AOI. Element AOIs: progress, text, image, video,
+- dwell_pct: % of the step's gaze samples per AOI. Element AOIs: progress, gamification, text, image, video,
   interaction, btn_back, btn_next. Pseudo-AOIs: off_screen (looking away from the screen, e.g.
   at the bricks on the table), other (on screen but between elements), invalid (tracker lost
   the eyes, e.g. blinks). Sums to 100.

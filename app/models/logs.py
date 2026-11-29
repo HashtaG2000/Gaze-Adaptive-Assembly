@@ -17,7 +17,7 @@ class LLMCallRecord(_Record):
     """llm_calls.jsonl"""
     t: float
     wall_time: datetime
-    call: Literal["analysis", "generation"]
+    call: Literal["analysis", "generation", "advice"]
     client: str
     attempt: int = 1
     prompt: str
@@ -31,21 +31,20 @@ class LLMCallRecord(_Record):
 class DecisionRecord(_Record):
     """decisions.jsonl
 
-    continue = feedback without layout change; request = participant asked for changes
-    accept / reject = trial intro ("Start trial run" / "Keep my current layout")
-    keep / revert = trial feedback
+    continue = feedback without layout change; request = participant asked for changes;
+    applied = the requested change is active from the next repetition on
     """
     t: float
     wall_time: datetime
     run: int
-    decision: Literal["continue", "request", "accept", "reject", "keep", "revert"]
+    decision: Literal["continue", "request", "applied"]
     from_version: int
     to_version: Optional[int] = None
     detail: Optional[dict[str, Any]] = None
 
 
 class ObservationRecord(_Record):
-    """observations.jsonl - observer verification of a step (cockpit "Correct" / "Error")."""
+    """observations.jsonl - observer verification of a step (Workspace "Correct" / "Error")."""
     t: float
     wall_time: datetime
     run: int
@@ -56,27 +55,8 @@ class ObservationRecord(_Record):
     verification_id: Optional[int] = None
 
 
-class CalibrationPoint(_Record):
-    target: tuple[float, float]
-    mean_gaze: Optional[tuple[float, float]] = None
-    error_deg: Optional[float] = None
-    n_samples: int = 0
-
-
-class CalibrationRecord(_Record):
-    """calibration.jsonl - one eye-tracker check (session start or drift check)."""
-    t: float
-    wall_time: datetime
-    reason: Literal["start", "drift"]
-    points: list[CalibrationPoint]
-    mean_error_deg: Optional[float] = None
-    max_error_deg: Optional[float] = None
-    passed: bool
-    decision: Optional[Literal["accepted", "repeated", "skipped"]] = None
-
-
 class SurveyRecord(_Record):
-    """survey.json - post-session questionnaire."""
+    """survey.json - one post-session questionnaire (the file holds {"surveys": [...]})."""
     survey_id: str
     wall_time: datetime
     answers: dict[str, int]
@@ -102,7 +82,6 @@ class SessionMeta(_Record):
     instruction_set_file: str
     questionnaire: dict[str, Any] = Field(default_factory=dict)
     gamification_at_start: bool = True
-    calibration_at_start: bool = True
     app_version: str = ""
     started_at: datetime
 

@@ -1,7 +1,7 @@
 """Content repository: instruction sets, media catalog, LLM rules and surveys (all JSON files).
 
-Reads go through mtime-validated caches, so repeated access is free and edits made in the
-Author tool are picked up immediately. Writes are validated first and then written atomically.
+Reads go through mtime-validated caches, so repeated access is free and edits made in
+Workspace -> Enrichments are picked up immediately. Writes are validated first and then written atomically.
 """
 from __future__ import annotations
 

@@ -5,7 +5,7 @@
   },
   "intake": {
     "title": "Assembly Study Intake",
-    "subtitle": "Please provide your background info before calibration.",
+    "subtitle": "Please provide your background info before we start.",
     "section_details": "YOUR DETAILS",
     "section_item": "WHAT WOULD YOU LIKE TO BUILD?",
     "id_label": "Participant ID",
@@ -13,37 +13,23 @@
     "id_chip": "ID: {id}",
     "item_steps": "{n} steps",
     "optional": "(optional)",
-    "choose": "Please choose …",
-    "proceed_calibration": "Proceed to calibration",
     "proceed_start": "Start",
-    "err_id_format": "The participant ID must be exactly {length} characters (A–Z, 0–9).",
     "err_id_exists": "This participant ID already exists. Please check it with the experimenter.",
     "err_missing": "Please complete: {fields}",
     "err_no_sets": "No instructions found. Please contact the experimenter.",
     "err_start": "Cannot start: {error}",
     "number_hint": "Type a number ({min}–{max})"
   },
-  "calibration": {
-    "title": "Eye-tracker check",
-    "point": "Point {i} of {n}",
-    "instruction": "Focus steadily on the collapsing ring without moving your head.",
-    "get_ready": "Get ready – look at the ring as soon as it appears.",
-    "result_pass": "Mean error {err}° (limit {limit}°) – check passed",
-    "result_fail": "Mean error {err}° (limit {limit}°) – check not passed",
-    "result_no_data": "Not enough gaze data was received",
-    "wait": "Please wait for the experimenter."
-  },
   "player": {
     "step_of": "Step {n} of {total}",
+    "step_label": "STEP {n}",
     "streak": "Streak: {n}",
     "repetition": "Repetition {n}",
-    "trial": "Trial run",
     "level": {
       "0": "Level 0: Base",
       "1": "Level 1: Compact",
       "2": "Level 2: Pro"
     },
-    "guide": "Guide",
     "press_prefix": "Press",
     "press_suffix": "or tap the buzzer",
     "key_names": {
@@ -57,11 +43,6 @@
     "image_missing": "Image missing:\n{name}",
     "video_missing": "Video missing:\n{name}",
     "video_label": "LOOPING ACTION VIDEO",
-    "hidden": {
-      "text": "Text removed per participant request",
-      "image": "Images removed per participant request",
-      "video": "Video removed per participant request"
-    },
     "roles": {
       "part": "COMPONENT",
       "position": "POSITION",
@@ -72,7 +53,6 @@
   },
   "saved": {
     "title": "Repetition {n} completed!",
-    "title_trial": "Trial run completed!",
     "text": "All {steps} steps saved successfully.",
     "text_time": "All {steps} steps saved successfully (completion time: {time} s).",
     "review": "Let's review your experience with this layout.",
@@ -153,49 +133,40 @@
     "failed_title": "The new layout could not be created",
     "failed_text": "We continue with your current layout."
   },
-  "trial_intro": {
-    "title": "Your new layout",
-    "subtitle": "Based on your answers and your working pace",
-    "changes_title": "HOW THE INSTRUCTIONS CHANGE",
-    "note": "The next run is a trial run – it does not count as a repetition. Afterwards you decide whether to keep the new layout.",
-    "start": "Start trial run",
-    "keep_current": "Keep my current layout",
+  "change_notice": {
+    "title": "Your layout has been updated",
+    "subtitle": "As you asked, based on your answers and your working pace",
+    "changes_title": "WHAT HAS CHANGED",
+    "continue": "Continue",
     "level_up": "Level up: {level} unlocked"
   },
   "changes": {
     "merge_up": {
-      "1": "Picking up and placing a brick are combined into one step where you are confident.",
-      "2": "Identical bricks in a row are combined into one step (e.g. “Take 2 …”) with fewer pictures."
+      "1": "Picking up and placing a brick are now combined into one step where you are confident.",
+      "2": "Identical bricks in a row are now combined into one step (e.g. “Take 2 …”) with fewer pictures."
     },
     "merge_down": {
       "1": "Identical bricks are shown one by one again.",
       "0": "Picking up and placing are shown as separate steps again."
     },
-    "texts": "The instruction texts are rewritten for you.",
+    "texts": "The instruction texts have been rewritten for you.",
     "hide": {
-      "text": "The instruction text will be hidden.",
-      "image": "The images will be hidden.",
-      "video": "The videos will be hidden.",
-      "gamification": "The guide, streak and level badges will be hidden."
+      "text": "The instruction text is now hidden.",
+      "image": "The images are now hidden.",
+      "video": "The videos are now hidden.",
+      "gamification": "The guide and the repetition, streak, points and level badges are now hidden."
     },
     "show": {
-      "text": "The instruction text will be shown again.",
-      "image": "The images will be shown again.",
-      "video": "The videos will be shown again.",
-      "gamification": "The guide, streak and level badges will be shown again."
-    }
-  },
-  "feedback": {
-    "title": "Trial run feedback",
-    "subtitle": "Trial run with the new layout completed",
-    "question": "Did the new layout work well for you?",
-    "text": "Would you like to keep working with it or go back to the previous version?",
-    "keep": "Keep new layout",
-    "revert": "Back to previous version",
-    "stars": "{score} / 5"
+      "text": "The instruction text is shown again.",
+      "image": "The images are shown again.",
+      "video": "The videos are shown again.",
+      "gamification": "The guide and the repetition, streak, points and level badges are shown again."
+    },
+    "none": "Your layout stays as it is."
   },
   "survey": {
     "page": "Page {page} of {pages}",
+    "repetition": "Repetition {n}",
     "next": "Next",
     "back": "Back",
     "submit": "Submit"
@@ -222,7 +193,6 @@
     "gaze_source": "Gaze source",
     "llm_client": "LLM client",
     "gamification_start": "Gamification on at start (guide, streak, level)",
-    "calibration_start": "Run the eye-tracker check before the first repetition",
     "telemetry": "HARDWARE TELEMETRY",
     "tracker_connected": "TRACKER CONNECTED",
     "samples_arriving": "SAMPLES ARRIVING",
@@ -231,11 +201,9 @@
     "no": "No",
     "start_session": "Start session",
     "end_session": "End session",
-    "drift_check": "Drift check",
     "author": "Author",
     "sessions": "Sessions",
     "export": "Export package",
-    "back_to_live": "Back to live",
     "overlay": "AOIs + gaze on participant screen (testing)",
     "no_session": "No session yet. Choose the settings above and press Start session.",
     "waiting_intake": "Waiting for the participant intake (condition {condition}) …",
@@ -267,21 +235,14 @@
     "fb_removed": "Removed",
     "fb_shown": "Shown again",
     "fb_status": "Status",
-    "calib_gate": "CALIBRATION GATE",
-    "calib_none": "No eye-tracker check yet.",
-    "calib_result": "Mean error {err}° · max {max}° · {status}",
-    "calib_running": "Check running on the participant screen …",
-    "accept_start": "Accept & start",
-    "repeat_check": "Repeat check",
-    "skip_check": "Skip check",
     "analytics_time": "Assembly time vs. MTM reference (all runs)",
     "analytics_survey": "INTAKE & POST-SURVEY",
-    "analytics_requests": "Compaction requests: {n} · accepted trials kept: {kept} · reverted: {reverted}",
+    "analytics_requests": "Change requests: {n} · applied: {applied}",
     "sus_score": "SUS score: {score} / 100",
     "no_survey": "Post-survey not completed yet.",
     "confirm_end_title": "End session",
     "confirm_end": "End the session now? The participant will see the final questionnaire first (if enabled).",
-    "confirm_close": "Closing the cockpit ends the running session. Continue?",
+    "confirm_close": "Closing the Workspace ends the running session. Continue?",
     "export_done": "Session data exported to:\n{path}",
     "export_failed": "Export failed",
     "start_failed": "Could not start session",
@@ -291,12 +252,8 @@
     "intake_answers": "Intake answers",
     "no_runs": "No runs yet.",
     "run_info": "total {total} s (reference {ref} s) · back presses {back} · observer errors {err} · merge level {level} · hidden: {hidden}",
-    "author_closed": "Author",
-    "close_archive": "Close archive",
     "open_failed": "Could not open session",
-    "drift_queued": "Drift check queued – it runs before the next run starts.",
     "regular": "repetition",
-    "trial": "trial run",
     "reference": "MTM reference",
     "duration": "duration",
     "seconds": "seconds",
@@ -330,13 +287,11 @@
     ],
     "page_names": {
       "intake": "Intake",
-      "calibration": "Eye-tracker check",
       "player": "Instruction player",
       "saved": "Repetition completed",
       "assess": "Layout assessment",
       "analysing": "Processing (LLM)",
-      "trial_intro": "New layout",
-      "feedback": "Trial feedback",
+      "change_notice": "Layout changed",
       "survey": "Post-survey",
       "complete": "Session complete"
     },
@@ -344,21 +299,12 @@
     "count": "count",
     "observer_errors": "observer errors",
     "back_presses": "back presses",
-    "error_steps": "Steps with errors"
+    "error_steps": "Steps with errors",
+    "advice_line": "Shadow advice - first proposal: rules {rules} · LLM {llm}",
+    "tlx_score": "NASA-TLX (mean 1-10): {score}"
   },
   "archive": {
-    "title": "Stored sessions",
-    "open": "Open",
     "refresh": "Refresh",
-    "close": "Close",
-    "columns": [
-      "Participant",
-      "Started",
-      "Condition",
-      "Runs",
-      "Status",
-      "Folder"
-    ],
     "status_ok": "ok",
     "status_incomplete": "incomplete",
     "status_broken": "unreadable",
@@ -515,6 +461,15 @@
     "dl_copy": "Save a copy …",
     "dl_aoi": "Export AOI layout",
     "dl_aoi_done": "AOI layout saved:\n{json}\n{png}\nin {folder}",
-    "dl_hint": "Select a file or folder."
+    "dl_hint": "Select a file or folder.",
+    "live_verification": "LIVE VERIFICATION · STIMULUS, CAMERA CHECK, OBSERVER",
+    "delete_recording": "Delete recording",
+    "delete_title": "Delete recording",
+    "delete_confirm": "Delete the recording of {pid} ({folder}) with all its files - gaze data, logs, photos, versions and exports?\n\nThis cannot be undone.",
+    "delete_failed": "The recording could not be deleted completely:\n{error}",
+    "study_export": "Study export (all recordings)",
+    "study_export_done": "Study export written ({n} recordings):\n{path}",
+    "study_export_none": "There are no finished recordings to export.",
+    "study_export_failed": "Study export failed"
   }
 }

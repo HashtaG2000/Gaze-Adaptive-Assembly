@@ -18,7 +18,6 @@ from pathlib import Path
 from typing import Any, Callable, Generic, Optional, TypeVar
 
 MAX_JSON_BYTES = 25 * 1024 * 1024        # 25 MB per JSON/text file
-SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 SAFE_REL_PATH_RE = re.compile(r"^(?!/)(?![A-Za-z]:)[A-Za-z0-9._\-/ ]{1,255}$")
 
 T = TypeVar("T")
@@ -143,6 +142,9 @@ class LRUCache(Generic[T]):
         self._data.move_to_end(key)
         while len(self._data) > self._max:
             self._data.popitem(last=False)
+
+    def pop(self, key: Any) -> None:
+        self._data.pop(key, None)
 
     def __contains__(self, key: Any) -> bool:
         return key in self._data

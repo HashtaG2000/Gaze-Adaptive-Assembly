@@ -1,4 +1,4 @@
-"""Session data tabs shared by the live cockpit and the read-only archive window:
+"""Session data tabs in Workspace -> Visualizations (live session or a read-only recording):
 
     Runs                 per run: step time vs. MTM reference, AOI dwell % per step, metrics table
     Analytics            total time vs. MTM across all runs, intake answers, post-survey, request stats
@@ -23,7 +23,8 @@ from PySide6.QtWidgets import (
 )
 
 from app.i18n import items, t
-from app.models import DecisionRecord, InstructionSet, LLMCallRecord, RunSummary, VerificationRecord
+from app.models import DecisionRecord, InstructionSet, LLMCallRecord, RunSummary, SurveyRecord, VerificationRecord
+from app.models.advice import AdviceRecord
 from app.pipeline.summary import SummaryHistory
 from app.ui.charts import AOI_GROUPS, Chart, bars, colour, markers
 from app.ui.icons import icon
@@ -88,6 +89,8 @@ class SessionView:
     survey_score: Optional[float] = None
     survey_done: bool = False
     verifications: dict[int, VerificationRecord] = field(default_factory=dict)   # camera checks by id
+    advice: list[AdviceRecord] = field(default_factory=list)     # shadow advice (rules / LLM)
+    surveys: list[SurveyRecord] = field(default_factory=list)    # every questionnaire
     live: bool = False
 
     @classmethod
@@ -97,7 +100,7 @@ class SessionView:
                    decisions=c.decisions, versions=c.versions,
                    questionnaire=dict(c.choice.questionnaire) if c.choice else {},
                    survey_score=c.survey.score if c.survey else None, survey_done=c.survey is not None,
-                   verifications=c.verifications, live=True)
+                   verifications=c.verifications, advice=c.advice, surveys=c.surveys, live=True)
 
     @classmethod
     def from_archive(cls, a) -> "SessionView":
@@ -105,7 +108,7 @@ class SessionView:
                    history=a.history, llm_calls=a.llm_calls, decisions=a.decisions, versions=a.versions,
                    questionnaire=dict(a.meta.get("questionnaire") or {}),
                    survey_score=a.survey.score if a.survey else None, survey_done=a.survey is not None,
-                   verifications={v.id: v for v in a.verifications})
+                   verifications={v.id: v for v in a.verifications}, advice=a.advice, surveys=a.surveys)
 
 
 def _ro_text(name: str = "") -> QPlainTextEdit:
@@ -304,16 +307,9 @@ class SessionTabs(QTabWidget):
         ch.clear()
         if runs:
             x = list(range(1, len(runs) + 1))
-            reg = [(xi, s) for xi, s in zip(x, runs) if not s.is_trial]
-            tri = [(xi, s) for xi, s in zip(x, runs) if s.is_trial]
-            if reg:
-                ch.add(bars([xi for xi, _ in reg], [s.totals.total_duration_s for _, s in reg], colour(0)),
-                       t("cockpit.regular"))
-            if tri:
-                ch.add(bars([xi for xi, _ in tri], [s.totals.total_duration_s for _, s in tri], colour(2)),
-                       t("cockpit.trial"))
+            ch.add(bars(x, [s.totals.total_duration_s for s in runs], colour(0)), t("cockpit.regular"))
             ch.add(markers(x, [s.totals.total_expected_s for s in runs]), t("cockpit.reference"))
-            ch.set_ticks([(xi, t("cockpit.trial") if s.is_trial else f"#{s.repetition}") for xi, s in zip(x, runs)])
+            ch.set_ticks([(xi, f"#{s.repetition}") for xi, s in zip(x, runs)])
             top = max([s.totals.total_duration_s for s in runs] + [s.totals.total_expected_s for s in runs] + [1.0])
             ch.plot.setYRange(0, top * 1.15)
             ch.hover.texts = [f"{s.label} (v{s.version_level})\n{s.totals.total_duration_s:.1f} s, reference "
@@ -327,9 +323,16 @@ class SessionTabs(QTabWidget):
         lines.append("")
         lines.append(t("cockpit.sus_score", score=f"{v.survey_score:.1f}") if v.survey_score is not None
                      else t("cockpit.no_survey") if not v.survey_done else t("cockpit.sus_score", score="–"))
+        tlx = next((r for r in v.surveys if r.survey_id == "nasa_tlx" and r.score is not None), None)
+        if tlx is not None:
+            lines.append(t("cockpit.tlx_score", score=f"{tlx.score:.1f}"))
+        if v.advice:
+            def first(engine: str) -> str:
+                rec = next((a for a in v.advice if a.engine == engine and a.result and a.result.adapt_now), None)
+                return f"run {rec.run} ({rec.result.action})" if rec else "–"
+            lines.append(t("cockpit.advice_line", rules=first("rules"), llm=first("llm")))
         dec = [d.decision for d in v.decisions]
-        lines.append(t("cockpit.analytics_requests", n=dec.count("request"), kept=dec.count("keep"),
-                       reverted=dec.count("revert")))
+        lines.append(t("cockpit.analytics_requests", n=dec.count("request"), applied=dec.count("applied")))
         lines.append("")
         for d in v.decisions:
             if d.decision == "request" and d.detail:
@@ -351,7 +354,7 @@ class SessionTabs(QTabWidget):
         backs = [s.totals.total_back_presses for s in runs]
         ch.add(bars([xi - 0.19 for xi in x], errors, colour(4), width=0.36), t("cockpit.observer_errors"))
         ch.add(bars([xi + 0.19 for xi in x], backs, colour(3), width=0.36), t("cockpit.back_presses"))
-        ch.set_ticks([(xi, t("cockpit.trial") if s.is_trial else f"#{s.repetition}") for xi, s in zip(x, runs)])
+        ch.set_ticks([(xi, f"#{s.repetition}") for xi, s in zip(x, runs)])
         ch.plot.setYRange(0, max(errors + backs + [1]) * 1.25)
         ch.hover.texts = [f"{s.label}\nobserver errors {e}\nback presses {b}\n"
                           f"error rate {e / max(1, len(s.steps)):.0%} of steps"

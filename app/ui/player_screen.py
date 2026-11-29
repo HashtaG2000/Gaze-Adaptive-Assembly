@@ -1,13 +1,13 @@
-"""P2 / P5 - Instruction Player (participant-facing).
+"""P2 - Instruction Player (participant-facing).
 
 Every element has a FIXED rectangle from config.yaml (the AOIs). Rectangles are defined on a
 1920x1080 canvas and scaled to the actual widget size, so normalised gaze coordinates map to
-the same AOIs regardless of DPI scaling. Hidden elements leave their rectangle empty (or a
-subtle "removed per participant request" placeholder); nothing else moves.
+the same AOIs regardless of DPI scaling. Hidden elements leave their rectangle as blank space;
+nothing else moves.
 
-Progress row: "Step X of N | <title>", run chip ("Repetition N" or "Trial run"), and with
-gamification the streak and level chips. Text AOI: with gamification a guide avatar with a
-speech bubble, otherwise a plain card with the step number.
+Progress AOI: "Step X of N | <title>" and the step track. Gamification AOI (gamification on):
+repetition, streak, points and level chips; blank otherwise. Text AOI: with gamification the
+builder guide who says the step in a cloud bubble, otherwise a plain card with the step number.
 
 Signals:
     step_event(StepEvent)       every start / end / back
@@ -21,11 +21,11 @@ from typing import Optional
 
 from PySide6.QtCore import QEventLoop, QPointF, QRect, QRectF, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (
-    QColor, QFont, QFontMetrics, QKeyEvent, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap,
+    QColor, QFont, QFontMetrics, QKeyEvent, QKeySequence, QPainter, QPainterPath, QPen, QPixmap,
 )
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QPushButton, QStackedLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QStackedLayout, QVBoxLayout, QWidget
 
 from app import clock
 from app.config import AppConfig
@@ -34,14 +34,14 @@ from app.i18n import section, t
 from app.models import InstructionSet, Step, StepEvent
 from app.ui.icons import Chip, pixmap, scale_button_icons, set_button_icon
 from app.ui.style import (
-    ACCENT, ACCENT_DARK, AMBER_100, AMBER_300, AMBER_400, AMBER_500, AMBER_800, AMBER_900, BLUE_100, BLUE_300,
-    BLUE_700, BLUE_900, C, EMERALD_100, EMERALD_300, EMERALD_400, EMERALD_600, EMERALD_700, EMERALD_800,
+    ACCENT, ACCENT_DARK, AMBER_100, AMBER_300, AMBER_400, AMBER_500, AMBER_900, BLUE_100, BLUE_300,
+    BLUE_700, BLUE_900, C, EMERALD_100, EMERALD_300, EMERALD_400, EMERALD_800,
     FONT_FAMILY, FONT_NAME, MONO_FAMILY, SLATE_100, SLATE_200, SLATE_300, SLATE_400, SLATE_50, SLATE_500,
     SLATE_700, SLATE_800, SLATE_900,
 )
 
 PLAYER_BG = "#ffffff"
-FONT_PX = {"progress": 28, "text": 40, "button": 32, "placeholder": 22, "chip": 21}
+FONT_PX = {"progress": 28, "text": 40, "button": 32, "message": 22, "chip": 21}
 
 
 def _key_from_name(name: Optional[str]) -> Optional[int]:
@@ -75,7 +75,7 @@ def _fit_font(text: str, rect: QRectF, max_px: int, weight: QFont.Weight, min_px
 # --- text AOI ------------------------------------------------------------------------------------
 
 class TextArea(QWidget):
-    """Instruction text. Plain card, or (gamified) the speaking guide with a speech bubble."""
+    """Instruction text. Plain card, or (gamified) the builder guide who says the step in a cloud."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -84,7 +84,8 @@ class TextArea(QWidget):
         self._gamified = False
         self._scale = 1.0
         self._phase = 0.0
-        self._helmet: dict[tuple, QPixmap] = {}     # icon pixmaps (cheer star)
+        self._icons: dict[tuple, QPixmap] = {}      # icon pixmaps (cheer star)
+        self._cloud: tuple[tuple, QPainterPath] = ((), QPainterPath())   # cached cloud outline
         self._speak_until = 0.0
         self._speak_s = 1.6
         self._cheer = ""
@@ -175,37 +176,30 @@ class TextArea(QWidget):
                    self._text)
 
     def _paint_guide(self, p: QPainter, r: QRectF, s: float) -> None:
-        """The guide: a builder with a Duplo-yellow hard hat who SAYS the step (speech bubble)."""
-        caption_h = 26 * s
-        d = min(r.height() - caption_h - 6 * s, 124 * s)
-        av = QRectF(r.left() + 8 * s, r.top() + (r.height() - d - caption_h) / 2, d, d)
+        """The guide: a builder with a Duplo-yellow hard hat who SAYS the step; the text sits in a
+        cloud bubble with "STEP n" above it, linked to the guide by three pulsing dots."""
+        d = min(r.height() - 12 * s, 150 * s)
+        av = QRectF(r.left() + 16 * s, r.center().y() - d / 2, d, d)
         self._paint_builder(p, av)
-        p.setPen(QColor(SLATE_500))
-        p.setFont(_font(round(18 * s), QFont.Weight.Bold))
-        p.drawText(QRectF(av.left() - 20 * s, av.bottom() + 2 * s, d + 40 * s, caption_h),
-                   Qt.AlignmentFlag.AlignCenter, t("player.guide"))
-
-        # speech bubble; its tail points at the guide's mouth
-        bx = av.right() + 30 * s
-        bubble = QRectF(bx, r.top() + 6 * s, r.right() - bx - 4 * s, r.height() - 12 * s)
-        mouth_y = av.top() + av.height() * 0.66
-        path = QPainterPath()
-        path.addRoundedRect(bubble, 22 * s, 22 * s)
-        tail = QPainterPath()
-        tail.moveTo(bubble.left() + 2, mouth_y - 18 * s)
-        tail.quadTo(bubble.left() - 10 * s, mouth_y - 2 * s, av.right() - 4 * s, mouth_y + 6 * s)
-        tail.quadTo(bubble.left() - 4 * s, mouth_y + 8 * s, bubble.left() + 2, mouth_y + 14 * s)
-        tail.closeSubpath()
-        path = path.united(tail)
-        p.setPen(QPen(QColor(SLATE_300), 2.5 * s))
+        bubble = QRectF(av.right() + 70 * s, r.top() + 6 * s, r.right() - av.right() - 76 * s, r.height() - 12 * s)
+        for i, (fx, fy, rad) in enumerate(((0.95, 0.30, 7), (1.13, 0.18, 10), (1.33, 0.10, 13))):
+            pulse = 0.5 + 0.5 * math.sin(self._phase - i * 1.1)
+            col = QColor(C["blue_200"])
+            col.setAlphaF(0.45 + 0.55 * pulse)
+            p.setPen(QPen(QColor(C["blue_200"]), 1.5))
+            p.setBrush(QColor("#ffffff") if pulse < 0.5 else col)
+            rr = rad * s * (0.85 + 0.3 * pulse)
+            p.drawEllipse(QPointF(av.left() + fx * d, av.top() + fy * d), rr, rr)
+        p.setPen(QPen(QColor(C["blue_200"]), 2.5))
         p.setBrush(QColor("#ffffff"))
-        p.drawPath(path)
-
-        nd = 54 * s
-        nc = QPointF(bubble.left() + 30 * s + nd / 2, bubble.center().y())
-        self._number_circle(p, nc, nd, s, filled=True)
-        text_rect = QRectF(nc.x() + nd / 2 + 22 * s, bubble.top() + 10 * s,
-                           bubble.right() - nc.x() - nd / 2 - 50 * s, bubble.height() - 20 * s)
+        p.drawPath(self._cloud_path(bubble, s))
+        inner = bubble.adjusted(40 * s, 18 * s, -40 * s, -16 * s)
+        head_h = 26 * s
+        p.setPen(QColor(BLUE_700))
+        p.setFont(_font(round(20 * s), QFont.Weight.Bold))
+        p.drawText(QRectF(inner.left(), inner.top(), inner.width(), head_h),
+                   Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, t("player.step_label", n=self._step_no))
+        text_rect = QRectF(inner.left(), inner.top() + head_h, inner.width(), inner.height() - head_h)
         p.setPen(QColor(SLATE_800))
         p.setFont(_fit_font(self._text, text_rect, round(36 * s), QFont.Weight.DemiBold))
         p.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap,
@@ -213,12 +207,29 @@ class TextArea(QWidget):
         if self._cheer and clock.now() < self._cheer_until:
             self._paint_cheer(p, bubble, s)
 
+    def _cloud_path(self, bubble: QRectF, s: float) -> QPainterPath:
+        """Rounded body with scalloped top and bottom edges (built once per size)."""
+        key = (round(bubble.x()), round(bubble.y()), round(bubble.width()), round(bubble.height()), round(s, 3))
+        if self._cloud[0] != key:
+            path = QPainterPath()
+            path.addRoundedRect(bubble, 40 * s, 40 * s)
+            bumps = max(4, int(bubble.width() / (150 * s)))
+            step = (bubble.width() - 120 * s) / bumps
+            for i in range(bumps + 1):
+                cx = bubble.left() + 60 * s + i * step
+                for cy in (bubble.top() + 6 * s, bubble.bottom() - 6 * s):
+                    bump = QPainterPath()
+                    bump.addEllipse(QPointF(cx, cy), 22 * s, 13.2 * s)
+                    path = path.united(bump)        # one outline, no inner arcs
+            self._cloud = (key, path)
+        return self._cloud[1]
+
     def _paint_cheer(self, p: QPainter, bubble: QRectF, s: float) -> None:
         """Small tag on the bubble's top edge (streak milestones) - inside the text AOI."""
         f = _font(round(19 * s), QFont.Weight.Bold)
         p.setFont(f)
         w = QFontMetrics(f).horizontalAdvance(self._cheer) + 56 * s
-        tag = QRectF(bubble.right() - w - 28 * s, bubble.top() - 4 * s, w, 34 * s)
+        tag = QRectF(bubble.right() - w - 48 * s, bubble.top() - 10 * s, w, 34 * s)
         p.setPen(QPen(QColor(EMERALD_300), 2 * s))
         p.setBrush(QColor(EMERALD_100))
         p.drawRoundedRect(tag, 17 * s, 17 * s)
@@ -229,12 +240,12 @@ class TextArea(QWidget):
 
     def _icon(self, key: str, colour: str, px: int) -> QPixmap:
         k = (key, colour, px)
-        if k not in self._helmet:
-            self._helmet[k] = pixmap(key, colour, px)
-        return self._helmet[k]
+        if k not in self._icons:
+            self._icons[k] = pixmap(key, colour, px)
+        return self._icons[k]
 
     def _paint_builder(self, p: QPainter, box: QRectF) -> None:
-        """Friendly builder (Duplo-yellow hard hat with a stud). Eyes look at the participant and
+        """Friendly builder (Duplo-yellow hard hat with a stud). Eyes look toward the bubble and
         blink; while speaking the mouth moves, otherwise it smiles."""
         u = box.width() / 100.0
         x0, y0 = box.left(), box.top()
@@ -293,39 +304,6 @@ class TextArea(QWidget):
         p.setPen(QPen(QColor(C["blue_200"]), 2))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawEllipse(box)
-
-
-# --- placeholders for hidden elements -------------------------------------------------------------
-
-class HiddenPlaceholder(QWidget):
-    """Dashed box "<element> removed per participant request" (config.ui.show_hidden_placeholder)."""
-
-    def __init__(self, element: str, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.element = element
-        self._scale = 1.0
-        self.hide()
-
-    def set_scale(self, s: float) -> None:
-        self._scale = s
-
-    def paintEvent(self, _e) -> None:
-        s = self._scale
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = QRectF(self.rect()).adjusted(2, 2, -2, -2)
-        p.setPen(QPen(QColor(SLATE_300), 2.5 * s, Qt.PenStyle.DashLine))
-        p.setBrush(QColor(SLATE_50))
-        p.drawRoundedRect(r, 18 * s, 18 * s)
-        px = int(min(64 * s, r.height() * 0.3))
-        key = "video_off" if self.element == "video" else "hidden"
-        if px >= 12:
-            p.drawPixmap(int(r.center().x() - px / 2), int(r.center().y() - px - 6 * s), pixmap(key, SLATE_300, px))
-        p.setPen(QColor(SLATE_400))
-        p.setFont(_font(round(22 * s)))
-        p.drawText(QRectF(r.left(), r.center().y() + 4 * s, r.width(), 40 * s), Qt.AlignmentFlag.AlignCenter,
-                   t(f"player.hidden.{self.element}"))
-        p.end()
 
 
 # --- image / video AOIs ----------------------------------------------------------------------------
@@ -573,9 +551,6 @@ class InteractionHint(QWidget):
             self.prefix, self.suffix = interaction[:60], ""
         self.update()
 
-    def set_accent(self, colour: str) -> None:
-        self.dot.colour = colour
-
     def text(self) -> str:
         return f"{self.prefix} {self.key_label} {self.suffix}".strip()
 
@@ -641,7 +616,7 @@ class InteractionHint(QWidget):
 
 class StepTrack(QWidget):
     """Segmented progress bar: one segment per step (done / current / to come). Falls back to a
-    continuous bar for very long sets. Same API as QProgressBar (setRange / setValue)."""
+    continuous bar for very long sets. setRange / setValue as in Qt's progress bar."""
     MAX_SEGMENTS = 40
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -651,16 +626,12 @@ class StepTrack(QWidget):
         self.accent = ACCENT
         self._scale = 1.0
 
-    def setRange(self, _lo: int, hi: int) -> None:  # noqa: N802 (QProgressBar API)
+    def setRange(self, _lo: int, hi: int) -> None:  # noqa: N802 (Qt naming)
         self.total = max(1, hi)
         self.update()
 
     def setValue(self, v: int) -> None:  # noqa: N802
         self.value = max(0, min(v, self.total))
-        self.update()
-
-    def set_accent(self, colour: str) -> None:
-        self.accent = colour
         self.update()
 
     def set_scale(self, s: float) -> None:
@@ -711,7 +682,6 @@ class PlayerScreen(QWidget):
         self.current = 0
         self.streak = 0
         self.points = 0
-        self.trial = False
         self._active = False
         self._last_press_t = -1e9
         self._next_key = _key_from_name(cfg.input.next_key)
@@ -723,24 +693,13 @@ class PlayerScreen(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.ArrowCursor)
 
-        # progress AOI: "Step X of N | title" + chips, bar below
+        # progress AOI: "Step X of N | title", step track below
         self.progress = QWidget(self)
         self.progress_label = QLabel()
         self.progress_label.setObjectName("progress_label")
         self.title_label = QLabel()
         self.title_label.setObjectName("progress_title")
         self.title_label.setTextFormat(Qt.TextFormat.PlainText)
-        self.streak_chip = Chip("", "amber", ["streak"])
-        self.points_chip = Chip("", "amber", ["trophy"])
-        self.run_chip = Chip("", "neutral", ["repetition"])
-        self.level_chip = Chip("", "blue", ["level"])
-        self.badges = QWidget()     # gamification-only chips
-        bl = QHBoxLayout(self.badges)
-        bl.setContentsMargins(0, 0, 0, 0)
-        bl.setSpacing(12)
-        bl.addWidget(self.streak_chip)
-        bl.addWidget(self.points_chip)
-        bl.addWidget(self.level_chip)
         self.progress_bar = StepTrack()
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
@@ -751,18 +710,32 @@ class PlayerScreen(QWidget):
         row.addWidget(sep)
         row.addWidget(self.title_label)
         row.addStretch(1)
-        row.addWidget(self.run_chip)
-        row.addWidget(self.badges)
         pl = QVBoxLayout(self.progress)
         pl.setContentsMargins(0, 0, 0, 0)
         pl.setSpacing(8)
         pl.addLayout(row)
         pl.addWidget(self.progress_bar)
 
+        # gamification AOI: repetition, streak, points, level (the AOI stays blank without gamification)
+        self.gamification = QWidget(self)
+        self.run_chip = Chip("", "neutral", ["repetition"])
+        self.streak_chip = Chip("", "amber", ["streak"])
+        self.points_chip = Chip("", "amber", ["trophy"])
+        self.level_chip = Chip("", "blue", ["level"])
+        self.badges = QWidget()
+        bl = QHBoxLayout(self.badges)
+        bl.setContentsMargins(0, 0, 0, 0)
+        bl.setSpacing(12)
+        for chip in (self.run_chip, self.streak_chip, self.points_chip, self.level_chip):
+            bl.addWidget(chip)
+        gl = QHBoxLayout(self.gamification)
+        gl.setContentsMargins(0, 0, 0, 0)
+        gl.addStretch(1)
+        gl.addWidget(self.badges, 0, Qt.AlignmentFlag.AlignVCenter)
+
         self.text = TextArea(self)
         self.image = ImageArea(cfg.ui.pixmap_cache_size, self)
         self.video = VideoArea(self)
-        self.placeholders = {el: HiddenPlaceholder(el, self) for el in ("text", "image", "video")}
         self.interaction = InteractionHint(self._key_label(cfg.input.next_key or "Space"), self)
 
         self.btn_back = QPushButton("  " + t("player.back"), self)
@@ -778,8 +751,8 @@ class PlayerScreen(QWidget):
         self.btn_next.clicked.connect(self.go_next)
 
         self.elements: dict[str, QWidget] = {
-            "progress": self.progress, "text": self.text, "image": self.image, "video": self.video,
-            "interaction": self.interaction, "btn_back": self.btn_back, "btn_next": self.btn_next,
+            "progress": self.progress, "gamification": self.gamification, "text": self.text, "image": self.image,
+            "video": self.video, "interaction": self.interaction, "btn_back": self.btn_back, "btn_next": self.btn_next,
         }
         self._apply_style(1.0)
 
@@ -789,17 +762,13 @@ class PlayerScreen(QWidget):
         return str(names.get(key, key.upper())) if isinstance(names, dict) else key.upper()
 
     # --- public API ---------------------------------------------------------------------
-    def load(self, iset: InstructionSet, run: int, run_label: str = "", trial: bool = False, streak: int = 0,
-             points: int = 0) -> None:
+    def load(self, iset: InstructionSet, run: int, run_label: str = "", streak: int = 0, points: int = 0) -> None:
         """Start run `run` of `iset` at step 1."""
         self.iset = iset
         self.run = run
-        self.trial = trial
         self.streak = streak
         self.points = points
         self.run_chip.setText(run_label)
-        self.run_chip.set_kind("emerald" if trial else "neutral")
-        self.run_chip.set_icons(["trial" if trial else "repetition"])
         self.image.preload([p for s in iset.steps for p, _ in self._media(s, "image")])
         self.video.preload([p for s in iset.steps for p, _ in self._media(s, "video")])
         self.video.wait_until_loaded()
@@ -824,7 +793,7 @@ class PlayerScreen(QWidget):
         self.points_chip.setText(text + (f"  +{gained}" if gained > 0 and self.gamified else ""))
         if gained > 0 and self.gamified:
             self._flash(self.points_chip, "amber")
-            QTimer.singleShot(self.cfg.gamification.flash_ms,
+            QTimer.singleShot(self.cfg.gamification.flash_ms, self.points_chip,   # cancelled with the chip
                               lambda: self.points_chip.setText(t("player.points", n=self.points)))
 
     def cheer(self, text: str) -> None:
@@ -834,7 +803,7 @@ class PlayerScreen(QWidget):
     def _flash(self, chip: Chip, kind: str) -> None:
         """Brief green highlight of a chip (positive feedback without extra elements)."""
         chip.set_kind("emerald")
-        QTimer.singleShot(self.cfg.gamification.flash_ms, lambda: chip.set_kind(kind))
+        QTimer.singleShot(self.cfg.gamification.flash_ms, chip, lambda: chip.set_kind(kind))
 
     @property
     def gamified(self) -> bool:
@@ -905,8 +874,6 @@ class PlayerScreen(QWidget):
         level = self.iset.settings.merge_level if self.iset else 0
         self.level_chip.setText(t(f"player.level.{level}"))
         self.level_chip.set_kind("blue" if level == 0 else "emerald")
-        self.interaction.set_accent(EMERALD_600 if self.trial else ACCENT)
-        self.progress_bar.set_accent(EMERALD_600 if self.trial else ACCENT)
 
     def _show_step(self, idx: int) -> None:
         assert self.iset is not None
@@ -914,7 +881,6 @@ class PlayerScreen(QWidget):
         step: Step = self.iset.steps[idx]
         hidden = set(self.iset.settings.hidden_elements)
         n = self.iset.n_steps
-        placeholder = self.cfg.ui.show_hidden_placeholder
 
         self.progress_label.setText(t("player.step_of", n=idx + 1, total=n))
         self.title_label.setText(self.iset.title)
@@ -936,8 +902,6 @@ class PlayerScreen(QWidget):
             self.video.set_videos(videos)
         else:
             self.video.stop()
-        for el, ph in self.placeholders.items():
-            ph.setVisible(placeholder and el in hidden)
 
         self.interaction.set_interaction(step.interaction)
         self.btn_back.setEnabled(idx > 0)
@@ -955,8 +919,6 @@ class PlayerScreen(QWidget):
     def resizeEvent(self, event) -> None:
         for name, w in self.elements.items():
             w.setGeometry(self._scaled(name))
-        for el, ph in self.placeholders.items():
-            ph.setGeometry(self._scaled(el))
         scale = min(self.width() / self.cfg.screen.width, self.height() / self.cfg.screen.height)
         self._apply_style(scale)
         super().resizeEvent(event)
@@ -975,10 +937,8 @@ class PlayerScreen(QWidget):
         self._scale = scale or 1.0
         px = {k: max(9, round(v * scale)) for k, v in FONT_PX.items()}
         s = lambda v: max(1, round(v * scale))  # noqa: E731
-        for w in (self.text, self.image, self.video, self.interaction, self.progress_bar,
-                  *self.placeholders.values()):
+        for w in (self.text, self.image, self.video, self.interaction, self.progress_bar):
             w.set_scale(scale)
-        accent, accent_dark = (EMERALD_600, EMERALD_700) if self.trial else (ACCENT, ACCENT_DARK)
         self.setStyleSheet(f"""
             QWidget#player {{ background: {PLAYER_BG}; }}
             QWidget {{ font-family: {FONT_FAMILY}; }}
@@ -996,16 +956,13 @@ class PlayerScreen(QWidget):
             QWidget#chip_blue QLabel#chiptext {{ color: {BLUE_900}; font-size: {px['chip']}px; font-weight: 700; padding: {s(3)}px 0px; }}
             QWidget#chip_emerald QLabel#chiptext {{ color: {EMERALD_800}; font-size: {px['chip']}px; font-weight: 700; padding: {s(3)}px 0px; }}
             QWidget#chip_neutral QLabel#chiptext {{ color: {SLATE_800}; font-size: {px['chip']}px; font-weight: 700; padding: {s(3)}px 0px; }}
-            QProgressBar {{ background: {SLATE_200}; border: none; border-radius: {s(7)}px;
-                            min-height: {s(14)}px; max-height: {s(14)}px; }}
-            QProgressBar::chunk {{ background: {accent}; border-radius: {s(7)}px; }}
             QWidget#videocard {{ background: {SLATE_900}; border: {s(2)}px solid {SLATE_800}; border-radius: {s(22)}px; }}
             QLabel#videochip {{ color: {EMERALD_400}; font-size: {s(17)}px; font-weight: 700; letter-spacing: 1px;
                                 font-family: {MONO_FAMILY}; }}
-            QLabel#videomsg {{ color: {SLATE_300}; font-size: {px['placeholder']}px; }}
+            QLabel#videomsg {{ color: {SLATE_300}; font-size: {px['message']}px; }}
             QPushButton {{ font-size: {px['button']}px; font-weight: 700; border-radius: {s(14)}px; }}
-            QPushButton#btn_next {{ background: {accent}; color: white; border: none; }}
-            QPushButton#btn_next:pressed {{ background: {accent_dark}; }}
+            QPushButton#btn_next {{ background: {ACCENT}; color: white; border: none; }}
+            QPushButton#btn_next:pressed {{ background: {ACCENT_DARK}; }}
             QPushButton#btn_back {{ background: #ffffff; color: {SLATE_700}; border: {s(2)}px solid {SLATE_300}; }}
             QPushButton#btn_back:pressed {{ background: {SLATE_100}; }}
             QPushButton#btn_back:disabled {{ color: {SLATE_300}; border-color: {SLATE_200}; }}

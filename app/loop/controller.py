@@ -1,18 +1,17 @@
 """Session loop state machine.
 
-    SETUP (intake P0) -> CALIBRATION (P1, experimenter accepts) -> PLAYING (repetition N)
+    SETUP (intake P0) -> PLAYING (repetition N)
       -> SAVED (P3) -> FEEDBACK (P4-A difficulty + compaction, P4-B elements)
            no change requested            -> PLAYING (repetition N+1)
            change requested -> ANALYSING (LLM call 1: plan) -> GENERATING (LLM call 2: new steps)
-             -> TRIAL_INTRO (new layout explained) -- keep current -> PLAYING
-                                                   -- start trial  -> TRIAL (labelled "Trial run")
-             -> TRIAL_FEEDBACK -- keep -> PLAYING with new version | revert -> PLAYING previous version
+             -> CHANGE_NOTICE (what changed; the new version is already active) -> PLAYING (repetition N+1)
     End (researcher, or max repetitions): SURVEY (post questionnaire) -> COMPLETE -> ENDED
 
-Numbering: `run` counts every run (regular and trial); `repetition` counts regular runs only,
-so a trial run never shifts the repetition shown to the participant.
-Drift check (cockpit): runs the eye-tracker check before the next run starts.
-Observer verification (cockpit): correct / error per step; feeds the streak and the metrics.
+The eye tracker is calibrated in Gazepoint Control before the session; the app does not calibrate.
+Shadow advice: after every repetition the rule engine and the LLM each record whether they would
+adapt now (advice.jsonl). It never changes the flow; it is data for rule-based vs. LLM comparison.
+Every run is a regular repetition, so `run` and `repetition` are equal.
+Observer verification (Workspace): correct / error per step; feeds the streak and the metrics.
 LLM calls run in a QThread while the waiting screen is shown. Every transition, decision,
 observation, check and LLM call is logged.
 """
@@ -28,6 +27,9 @@ from typing import Any, Callable, Optional
 from PySide6.QtCore import QObject, QThread, QTimer, Signal, Slot
 
 from app import clock
+from app.advice.features import build_features, run_point_from_summary
+from app.advice.llm_advice import advice_job, load_reference, rules_record
+from app.advice.rules import load_rule_config
 from app.config import DEFAULT_CONFIG_PATH, AppConfig
 from app.core.repository import ContentRepository
 from app.gaze.source import GazeSource
@@ -37,13 +39,13 @@ from app.llm.prompts import PromptTemplates, build_analysis_prompt, build_genera
 from app.llm.validate import (
     check_request, fallback_plan, structure_key, target_settings, validate_analysis, validate_generation,
 )
+from app.models.advice import AdviceRecord
 from app.models import (
-    AnalysisResult, CalibrationRecord, DecisionRecord, GazeSample, InstructionSet, InstructionSettings,
-    LLMCallRecord, ObservationRecord, ParticipantRequest, RunSummary, SessionMeta, StepEvent, SurveyRecord,
-    ValidationOutcome, VerificationRecord,
+    AnalysisResult, DecisionRecord, GazeSample, InstructionSet, InstructionSettings, LLMCallRecord,
+    ObservationRecord, ParticipantRequest, RunSummary, SessionMeta, StepEvent, SurveyRecord, ValidationOutcome,
+    VerificationRecord,
 )
 from app.pipeline.aoi import AoiMap
-from app.pipeline.calibration import evaluate_point, summarise
 from app.pipeline.logger import SessionLogger, wall_now
 from app.pipeline.preprocess import PreprocessError
 from app.pipeline.summary import SummaryHistory, apply_verdicts, build_run_summary
@@ -61,21 +63,17 @@ log = logging.getLogger(__name__)
 
 class State(str, Enum):
     SETUP = "SETUP"
-    CALIBRATION = "CALIBRATION"
     PLAYING = "PLAYING"
     SAVED = "SAVED"
     FEEDBACK = "FEEDBACK"
     ANALYSING = "ANALYSING"
     GENERATING = "GENERATING"
-    TRIAL_INTRO = "TRIAL_INTRO"
-    TRIAL = "TRIAL"
-    TRIAL_FEEDBACK = "TRIAL_FEEDBACK"
+    CHANGE_NOTICE = "CHANGE_NOTICE"
     SURVEY = "SURVEY"
     COMPLETE = "COMPLETE"
     ENDED = "ENDED"
 
 
-RUNNING_STATES = (State.PLAYING, State.TRIAL)
 LLMFactory = Callable[[str], LLMClient]
 
 
@@ -157,13 +155,12 @@ class SessionController(QObject):
     decision_added = Signal(object)    # DecisionRecord
     version_added = Signal(object)     # InstructionSet
     observation_added = Signal(object)  # ObservationRecord
-    calibration_added = Signal(object)  # CalibrationRecord (result, before the experimenter decides)
     feedback_updated = Signal(object)   # dict: participant feedback + status
     streak_changed = Signal(int)
-    points_changed = Signal(int, int)      # total, gained
     summary_updated = Signal(object)       # RunSummary changed after the run (late camera verdict)
     verification_added = Signal(object)    # VerificationRecord (camera check finished)
     verification_updated = Signal(object)  # VerificationRecord after the observer's review
+    advice_added = Signal(object)          # AdviceRecord (rule engine at once, LLM when its call returns)
 
     def __init__(self, cfg: AppConfig, window: ParticipantWindow, llm_factory: LLMFactory,
                  repo: Optional[ContentRepository] = None, parent: QObject | None = None,
@@ -183,11 +180,8 @@ class SessionController(QObject):
         self.choice: Optional[SetupChoice] = None
         self.base_set: Optional[InstructionSet] = None
         self.current_set: Optional[InstructionSet] = None
-        self.previous_set: Optional[InstructionSet] = None
-        self.candidate: Optional[InstructionSet] = None
         self.run = 0
         self.repetition = 0
-        self.is_trial_run = False
         self.runs_since_feedback = 0
         self.streak = 0
         self.aoi_map = AoiMap.from_config(cfg)
@@ -196,18 +190,14 @@ class SessionController(QObject):
         self.llm_calls: list[LLMCallRecord] = []
         self.decisions: list[DecisionRecord] = []
         self.observations: list[ObservationRecord] = []
-        self.calibrations: list[CalibrationRecord] = []
         self.previous_requests: list[dict[str, Any]] = []
         self.request: Optional[ParticipantRequest] = None
         self.plan: Optional[AnalysisResult] = None
         self.target: Optional[InstructionSettings] = None
         self.feedback: dict[str, Any] = {}
         self.survey_done = False
-        self.survey: Optional[SurveyRecord] = None
-        self.drift_requested = False
-        self.pending_calibration: Optional[CalibrationRecord] = None
-        self._calibration_reason = "start"
-        self._after_calibration: Optional[Callable[[], None]] = None
+        self.surveys: list[SurveyRecord] = []        # every finished questionnaire
+        self._survey_queue: list = []                # questionnaires still to show
         self._run_samples: list[GazeSample] = []
         self._run_events: list[StepEvent] = []
         # camera check
@@ -219,6 +209,9 @@ class SessionController(QObject):
         self.verifications: dict[int, VerificationRecord] = {}
         self._photo_jobs: dict[int, CheckJob] = {}
         self._photo_ids = itertools.count(1)
+        # shadow advice (rule engine vs. LLM)
+        self.advice: list[AdviceRecord] = []
+        self._advice_pending = 0
         # gamification points (awarded once per step and run, so Back + Next cannot farm points)
         self.points = 0
         self.run_points = 0
@@ -230,13 +223,9 @@ class SessionController(QObject):
         self.player.repetition_finished.connect(self._on_run_finished)
         window.end_requested.connect(self.force_end)
         window.intake.submitted.connect(self._on_intake)
-        window.calibration.finished.connect(self._on_calibration_finished)
         window.saved.continue_clicked.connect(self._on_saved_continue)
         window.assess.finished.connect(self._on_feedback)
-        window.trial_intro.accepted.connect(self._on_accept)
-        window.trial_intro.rejected.connect(self._on_reject)
-        window.feedback.keep.connect(self._on_keep)
-        window.feedback.revert.connect(self._on_revert)
+        window.change_notice.continue_clicked.connect(self._on_change_continue)
         window.survey.finished.connect(self._on_survey)
 
     # --- lifecycle ---------------------------------------------------------------------------
@@ -246,7 +235,7 @@ class SessionController(QObject):
 
     @property
     def run_label(self) -> str:
-        return t("player.trial") if self.is_trial_run else t("player.repetition", n=self.repetition)
+        return t("player.repetition", n=self.repetition)
 
     def begin(self, config: dict[str, Any], source: GazeSource, camera: Optional[CameraSource] = None) -> None:
         """Experimenter pressed "Start session": create the LLM clients, show the intake form."""
@@ -261,14 +250,13 @@ class SessionController(QObject):
         self.source = source
         source.setParent(self)
         source.sample.connect(self._on_sample)
-        self.window.set_calibration_enabled(bool(config.get("calibration", True)))
         self.window.intake.reset()
         self.window.show_page(self.window.intake)
 
     def _on_intake(self, pid: str, answers: dict, path, iset: InstructionSet) -> None:
         if self.state != State.SETUP:
             return
-        keys = ("condition", "gaze_source_name", "llm_client", "gamification", "calibration")
+        keys = ("condition", "gaze_source_name", "llm_client", "gamification")
         choice = SetupChoice(participant_id=pid, instruction_set_path=path, instruction_set=iset,
                              questionnaire=answers, **{k: self.config[k] for k in keys if k in self.config})
         try:
@@ -286,8 +274,7 @@ class SessionController(QObject):
             participant_id=choice.participant_id, condition=choice.condition,
             gaze_source=choice.gaze_source_name, llm_client=choice.llm_client,
             instruction_set_file=choice.instruction_set_path.name, questionnaire=choice.questionnaire,
-            gamification_at_start=choice.gamification, calibration_at_start=choice.calibration,
-            app_version=self.cfg.app.version, started_at=wall_now(),
+            gamification_at_start=choice.gamification, app_version=self.cfg.app.version, started_at=wall_now(),
         )
         self.logger = SessionLogger(self.cfg.resolve(self.cfg.paths.sessions), meta, DEFAULT_CONFIG_PATH)
         self.choice = choice
@@ -307,10 +294,7 @@ class SessionController(QObject):
             self.checker_service.finished.connect(self._on_verification)
             self.checker_service.crashed.connect(lambda jid, msg: self._log_error("verification", f"{jid}: {msg}"))
         self.started.emit()
-        if choice.calibration and self.cfg.calibration.enabled:
-            self._run_calibration("start", lambda: self._start_run(trial=False))
-        else:
-            self._start_run(trial=False)
+        self._start_run()
 
     def end_session(self) -> None:
         """Experimenter ends the session: final questionnaire first (if enabled), then finish."""
@@ -319,14 +303,25 @@ class SessionController(QObject):
         if self.state in (State.SURVEY, State.COMPLETE) or self.choice is None:
             self._finish()
             return
-        survey = self.repo.survey(self.cfg.post_survey.survey) if self.cfg.post_survey.enabled else None
-        if survey is None or self.survey_done:
+        queue = [s for s in (self.repo.survey(sid) for sid in self.cfg.post_survey.surveys) if s is not None] \
+            if self.cfg.post_survey.enabled else []
+        if not queue or self.survey_done:
             self._finish()
             return
         self.player.stop()
+        self._survey_queue = queue
+        self._next_survey()
+
+    def _next_survey(self) -> None:
+        survey = self._survey_queue[0]
         self._transition(State.SURVEY, {"survey": survey.id})
-        self.window.survey.start(survey)
+        self.window.survey.start(survey, n_runs=self.repetition - (1 if self.player.is_active else 0))
         self.window.show_page(self.window.survey)
+
+    @property
+    def survey(self) -> Optional[SurveyRecord]:
+        """The SUS record (Analytics shows its score)."""
+        return next((r for r in self.surveys if r.survey_id == "sus"), None)
 
     def force_end(self) -> None:
         """Immediate end (Ctrl+Shift+Q or closing a window): no questionnaire."""
@@ -335,9 +330,8 @@ class SessionController(QObject):
     def _finish(self) -> None:
         if self.state == State.ENDED:
             return
-        completed = self.repetition - (1 if self.player.is_active and not self.is_trial_run else 0)
+        completed = self.repetition - (1 if self.player.is_active else 0)
         self.player.stop()
-        self.window.calibration.stop()
         self._transition(State.ENDED, {"repetitions_completed": max(0, completed), "runs": self.run})
         if self.source is not None:
             self.source.stop()
@@ -346,7 +340,7 @@ class SessionController(QObject):
 
     def _close_when_checks_done(self, deadline: float) -> None:
         """Camera checks still running keep the log open (bounded); then everything is closed."""
-        if self.checks_pending > 0 and time.monotonic() < deadline:
+        if (self.checks_pending > 0 or self._advice_pending > 0) and time.monotonic() < deadline:
             QTimer.singleShot(200, lambda: self._close_when_checks_done(deadline))
             return
         self.camera.stop()
@@ -365,117 +359,51 @@ class SessionController(QObject):
         if self.checker_service is not None:
             self.checker_service.wait_idle(timeout_ms / 1000)
 
-    # --- eye-tracker check ---------------------------------------------------------------------
-    def request_drift_check(self) -> None:
-        """Queue an eye-tracker check before the next run (or run it now between runs)."""
-        if self.state in (State.ENDED, State.SURVEY, State.COMPLETE, State.CALIBRATION) or self.choice is None:
-            return
-        self.drift_requested = True
-        self._log_event("drift check requested")
-
-    def _run_calibration(self, reason: str, then: Callable[[], None]) -> None:
-        self._calibration_reason = reason
-        self._after_calibration = then
-        self.pending_calibration = None
-        self._transition(State.CALIBRATION, {"reason": reason})
-        self.window.calibration.start(self.cfg.calibration.points)
-        self.window.show_page(self.window.calibration)
-
-    def _on_calibration_finished(self, samples_per_point: list) -> None:
-        if self.state != State.CALIBRATION:
-            return
-        cal = self.cfg.calibration
-        points = [evaluate_point(tuple(target), samples, cal, self.cfg.screen)
-                  for target, samples in zip(cal.points, samples_per_point)]
-        mean, mx, passed = summarise(points, cal)
-        rec = CalibrationRecord(t=clock.now(), wall_time=wall_now(), reason=self._calibration_reason,
-                                points=points, mean_error_deg=mean, max_error_deg=mx, passed=passed)
-        self.pending_calibration = rec
-        self.window.calibration.show_result(rec, cal.max_error_deg)
-        self.calibration_added.emit(rec)
-
-    def calibration_decision(self, decision: str) -> None:
-        """Experimenter: 'accepted' | 'repeated' | 'skipped'."""
-        if self.state != State.CALIBRATION or decision not in ("accepted", "repeated", "skipped"):
-            return
-        rec = self.pending_calibration
-        if rec is None:  # skipped while the check was still running
-            if decision != "skipped":
-                return
-            rec = CalibrationRecord(t=clock.now(), wall_time=wall_now(), reason=self._calibration_reason,
-                                    points=[], passed=False)
-        rec = rec.model_copy(update={"decision": decision})
-        self.calibrations.append(rec)
-        if self.logger is not None:
-            self.logger.log_calibration(rec)
-        self.window.calibration.stop()
-        if decision == "repeated":
-            self._run_calibration(self._calibration_reason, self._after_calibration or (lambda: None))
-            return
-        then, self._after_calibration = self._after_calibration, None
-        self.pending_calibration = None
-        if then is not None:
-            then()
-
     # --- runs ---------------------------------------------------------------------------------
-    def _start_run(self, trial: bool, detail: Optional[dict] = None) -> None:
+    def _start_run(self, detail: Optional[dict] = None) -> None:
         if self.state in (State.ENDED, State.SURVEY, State.COMPLETE):
             return
-        if self.drift_requested:
-            self.drift_requested = False
-            self._run_calibration("drift", lambda: self._start_run(trial, detail))
-            return
         max_rep = self.cfg.loop.max_repetitions
-        if not trial and max_rep is not None and self.repetition >= max_rep:
+        if max_rep is not None and self.repetition >= max_rep:
             self.end_session()
             return
         self.run += 1
+        self.repetition += 1
         self.run_points = 0
-        self.is_trial_run = trial
-        if not trial:
-            self.repetition += 1
         self._run_samples.clear()
         self._run_events.clear()
         if self.cfg.gamification.streak_mode == "repetitions":
             self._set_streak(self._back_free_streak())
-        self._transition(State.TRIAL if trial else State.PLAYING,
-                         {"run": self.run, "repetition": None if trial else self.repetition,
+        self._transition(State.PLAYING,
+                         {"run": self.run, "repetition": self.repetition,
                           "version_level": self.current_set.version_level,
                           "settings": self.current_set.settings.model_dump(mode="json"), **(detail or {})})
         self.window.show_page(self.player)
-        self.player.load(self.current_set, self.run, run_label=self.run_label, trial=trial, streak=self.streak,
+        self.player.load(self.current_set, self.run, run_label=self.run_label, streak=self.streak,
                          points=self.points)
 
     def _on_sample(self, s: GazeSample) -> None:
-        if self.state in RUNNING_STATES:
+        if self.state == State.PLAYING:
             self._run_samples.append(s)
-        elif self.state == State.CALIBRATION:
-            self.window.calibration.feed(s)
         self.window.overlay.on_sample(s)
 
     def _on_step_event(self, e: StepEvent) -> None:
         if self.logger is not None:
             self.logger.log_step_event(e)
         self._run_events.append(e)
-        if e.event == "end" and self.state in RUNNING_STATES:
+        if e.event == "end" and self.state == State.PLAYING:
             self._award(e.run, e.step_index, "step", self.cfg.gamification.points_per_step)
             self._take_photo(e.run, e.step_index)
 
     def _on_run_finished(self, run: int) -> None:
-        if self.state not in RUNNING_STATES:
+        if self.state != State.PLAYING:
             return
-        trial = self.state == State.TRIAL
-        summary = self._add_summary(run, trial)
-        if trial:
-            self._transition(State.TRIAL_FEEDBACK, {"run": run, "version_level": self.current_set.version_level})
-            self._set_feedback_status("trial done")
-            score = self.trial_score(summary) if self._gamified(self.current_set) else None
-            self.window.feedback.reset(score)
-            self.window.show_page(self.window.feedback)
-            return
+        summary = self._add_summary(run)
+        if summary is not None:
+            self._run_advice(run)
         self.runs_since_feedback += 1
         if self.runs_since_feedback < self.cfg.loop.feedback_every_n_repetitions:
-            self._start_run(trial=False)
+            self._start_run()
             return
         self.runs_since_feedback = 0
         self._transition(State.SAVED, {"run": run, "repetition": self.repetition})
@@ -485,10 +413,10 @@ class SessionController(QObject):
         self.window.saved.show_saved(self.repetition, self.current_set.n_steps, duration, badges)
         self.window.show_page(self.window.saved)
 
-    def _add_summary(self, run: int, trial: bool) -> Optional[RunSummary]:
+    def _add_summary(self, run: int) -> Optional[RunSummary]:
         try:
             summary = build_run_summary(
-                run, None if trial else self.repetition, self.current_set, list(self._run_samples),
+                run, self.repetition, self.current_set, list(self._run_samples),
                 list(self._run_events), self.aoi_map, self.cfg.preprocess.min_visit_ms, self.verdicts.for_run(run))
         except PreprocessError as exc:
             self._log_error("summary", f"run {run}: {exc}")
@@ -499,10 +427,45 @@ class SessionController(QObject):
         self.summary_added.emit(summary)
         return summary
 
+    # --- shadow advice ------------------------------------------------------------------------
+    def _run_advice(self, run: int) -> None:
+        """Rule engine now, LLM in the background; both only logged (never change the flow)."""
+        adv = self.cfg.advice
+        if not (adv.rules or adv.llm):
+            return
+        try:
+            rule_cfg = load_rule_config(self.cfg.resolve(self.cfg.paths.rule_engine))
+            points = [run_point_from_summary(s) for s in self.history.all()]
+            features = build_features(points, self.condition, rule_cfg.features)
+        except Exception as exc:  # noqa: BLE001 - advice must never disturb the session
+            self._log_error("advice", f"run {run}: {exc}")
+            return
+        if adv.rules:
+            self._add_advice(rules_record(run, features, rule_cfg))
+        if adv.llm and self.llm is not None:
+            ref = load_reference(self.cfg.resolve(self.cfg.paths.reference))
+            args = (self.llm, self.templates, features, ref, adv.reference_group, rule_cfg, run)
+            self._advice_pending += 1
+            self._run_task(lambda: advice_job(*args), self._advice_done)
+
+    def _advice_done(self, res: Optional[dict], error: Optional[str]) -> None:
+        self._advice_pending = max(0, self._advice_pending - 1)
+        if error is not None or res is None:
+            self._log_error("advice", error or "no result")
+            return
+        self._add_llm_record(res["call"])
+        self._add_advice(res["record"])
+
+    def _add_advice(self, rec: AdviceRecord) -> None:
+        self.advice.append(rec)
+        if self.logger is not None:
+            self.logger.log_advice(rec)
+        self.advice_added.emit(rec)
+
     # --- observer verification ---------------------------------------------------------------
     def observe(self, verdict: str) -> Optional[ObservationRecord]:
         """Experimenter verification of the current step ('correct' | 'error')."""
-        if self.state not in RUNNING_STATES or verdict not in ("correct", "error") or not self.player.is_active:
+        if self.state != State.PLAYING or verdict not in ("correct", "error") or not self.player.is_active:
             return None
         return self._apply_verdict(self.run, self.player.current, verdict, "observer")
 
@@ -616,14 +579,14 @@ class SessionController(QObject):
         if request.is_empty:
             self._decision("continue", self.current_set.version_level, None, detail)
             self._set_feedback_status("no change")
-            self._start_run(trial=False, detail={"after": "continue"})
+            self._start_run(detail={"after": "continue"})
             return
         self._decision("request", self.current_set.version_level, None, detail)
         problems = check_request(self.current_set.settings, request)
         if problems:  # the feedback UI prevents this; guard anyway
             self._log_error("request", "; ".join(problems))
             self._set_feedback_status("invalid")
-            self._start_run(trial=False, detail={"after": "invalid_request"})
+            self._start_run(detail={"after": "invalid_request"})
             return
         self.request = request
         self.previous_requests.append({"repetition": self.repetition, "request": detail,
@@ -653,11 +616,11 @@ class SessionController(QObject):
         self.previous_requests[-1]["target_settings"] = self.target.model_dump(mode="json")
         new_level = max(v.version_level for v in self.versions) + 1
         if self.target.merge_level == self.current_set.settings.merge_level:
-            self._candidate_ready(self.current_set.model_copy(update={"settings": self.target,
-                                                                       "version_level": new_level}), [])
-        elif self.target.merge_level == 0:
-            self._candidate_ready(self.base_set.model_copy(update={"settings": self.target,
+            self._apply_change(self.current_set.model_copy(update={"settings": self.target,
                                                                     "version_level": new_level}), [])
+        elif self.target.merge_level == 0:
+            self._apply_change(self.base_set.model_copy(update={"settings": self.target,
+                                                                 "version_level": new_level}), [])
         else:
             self._transition(State.GENERATING, {"target_settings": self.target.model_dump(mode="json"),
                                                 "keep_detailed_steps": plan.keep_detailed_steps})
@@ -680,85 +643,56 @@ class SessionController(QObject):
             self._set_feedback_status("failed")
             self.window.analysing.show_notice(t("analysing.failed_title"), t("analysing.failed_text"))
             QTimer.singleShot(int(self.cfg.loop.notice_display_s * 1000),
-                              lambda: self._start_run(trial=False, detail={"after": "generation_failed"})
+                              lambda: self._start_run(detail={"after": "generation_failed"})
                               if self.state == State.GENERATING else None)
             return
-        self._candidate_ready(new, (res or {}).get("records", []))
+        self._apply_change(new, (res or {}).get("records", []))
 
-    def _candidate_ready(self, new: InstructionSet, records: list) -> None:
+    def _apply_change(self, new: InstructionSet, records: list) -> None:
+        """The participant asked for this change: it is applied right away and the notice only
+        says what changed (no trial run, nothing to accept)."""
         # reuse an identical earlier version (e.g. going back to a layout used before)
         key = structure_key(new)
         new = next((v for v in self.versions if structure_key(v) == key), new)
-        self.candidate = new
-        items = describe_change(self.current_set.settings, new.settings)
-        texts_changed = (len(new.steps) != len(self.current_set.steps)
-                         or any(s.text != b.text for s, b in zip(new.steps, self.current_set.steps)))
+        old = self.current_set
+        items = describe_change(old.settings, new.settings)
+        texts_changed = (len(new.steps) != len(old.steps)
+                         or any(s.text != b.text for s, b in zip(new.steps, old.steps)))
         if records and texts_changed:
             items.append(t("changes.texts"))
         level_up = None
-        if self._gamified(self.current_set) and new.settings.merge_level > self.current_set.settings.merge_level:
-            level_up = t("trial_intro.level_up", level=t(f"player.level.{new.settings.merge_level}"))
-        self._transition(State.TRIAL_INTRO, {"candidate_version": new.version_level,
-                                             "target_settings": new.settings.model_dump(mode="json")})
-        self.window.trial_intro.show_intro(self.plan.participant_message, items, level_up)
-        self.window.show_page(self.window.trial_intro)
-
-    # --- trial intro / trial feedback --------------------------------------------------------
-    def _on_reject(self) -> None:
-        if self.state != State.TRIAL_INTRO:
-            return
-        self._decision("reject", self.current_set.version_level, None)
-        self.previous_requests[-1]["decision"] = "reject"
-        self._set_feedback_status("kept current layout")
-        self.candidate = None
-        self._start_run(trial=False, detail={"after": "reject"})
-
-    def _on_accept(self) -> None:
-        if self.state != State.TRIAL_INTRO or self.candidate is None:
-            return
-        new = self.candidate
-        self._decision("accept", self.current_set.version_level, new.version_level)
-        self.previous_requests[-1]["decision"] = "accept"
-        self._set_feedback_status("trial running")
-        self.previous_set = self.current_set
-        self._set_version(new)
-        self.candidate = None
-        self._start_run(trial=True)
-
-    def _on_keep(self) -> None:
-        if self.state != State.TRIAL_FEEDBACK:
-            return
-        self._decision("keep", self.current_set.version_level, self.current_set.version_level)
-        self.previous_requests[-1]["decision"] = "keep"
+        if self._gamified(new) and new.settings.merge_level > old.settings.merge_level:
+            level_up = t("change_notice.level_up", level=t(f"player.level.{new.settings.merge_level}"))
+        self._decision("applied", old.version_level, new.version_level)
+        self.previous_requests[-1]["decision"] = "applied"
         self._set_feedback_status("applied")
-        self.previous_set = None
-        self.runs_since_feedback = 0
-        self._start_run(trial=False, detail={"after": "keep"})
+        self._set_version(new)
+        self._transition(State.CHANGE_NOTICE, {"version": new.version_level,
+                                               "settings": new.settings.model_dump(mode="json")})
+        self.window.change_notice.show_notice(self.plan.participant_message, items or [t("changes.none")], level_up)
+        self.window.show_page(self.window.change_notice)
 
-    def _on_revert(self) -> None:
-        if self.state != State.TRIAL_FEEDBACK or self.previous_set is None:
-            return
-        prev = self.previous_set
-        self._decision("revert", self.current_set.version_level, prev.version_level)
-        self.previous_requests[-1]["decision"] = "revert"
-        self._set_feedback_status("reverted")
-        self.current_set, self.previous_set = prev, None
-        self.runs_since_feedback = 0
-        self._start_run(trial=False, detail={"after": "revert"})
+    def _on_change_continue(self) -> None:
+        if self.state == State.CHANGE_NOTICE:
+            self._start_run(detail={"after": "applied"})
 
     # --- post survey ---------------------------------------------------------------------------
     def _on_survey(self, answers: dict) -> None:
-        if self.state != State.SURVEY:
+        if self.state != State.SURVEY or not self._survey_queue:
             return
-        survey = self.repo.survey(self.cfg.post_survey.survey)
+        survey = self._survey_queue.pop(0)
         clean = {k: int(v) for k, v in answers.items() if isinstance(v, int)}
-        rec = SurveyRecord(survey_id=survey.id if survey else self.cfg.post_survey.survey, wall_time=wall_now(),
-                           answers=clean, score=survey.score(clean) if survey else None)
-        self.survey_done = True
-        self.survey = rec
+        rec = SurveyRecord(survey_id=survey.id, wall_time=wall_now(), answers=clean, score=survey.score(clean))
+        self.surveys.append(rec)
         if self.logger is not None:
-            self.logger.write_survey(rec)
-        self._transition(State.COMPLETE, {"survey_score": rec.score})
+            self.logger.write_surveys(self.surveys)
+        if self._survey_queue:
+            self._next_survey()
+            return
+        self.survey_done = True
+        sus = self.survey
+        self._transition(State.COMPLETE, {"surveys": [r.survey_id for r in self.surveys],
+                                          "survey_score": sus.score if sus else None})
         self.window.show_page(self.window.complete)
         self._finish()
 
@@ -783,13 +717,12 @@ class SessionController(QObject):
         if run == self.run:
             self.run_points += points
         self.player.set_points(self.points, points)
-        self.points_changed.emit(self.points, points)
 
     def run_badges(self, summary: Optional[RunSummary]) -> dict[str, Any]:
         """Achievements of a finished regular run, shown on the "completed" screen."""
         if summary is None:
             return {}
-        earlier = [s.totals.total_duration_s for s in self.history.regular() if s.run != summary.run]
+        earlier = [s.totals.total_duration_s for s in self.history.all() if s.run != summary.run]
         best = (self.cfg.gamification.show_personal_best and bool(earlier)
                 and summary.totals.total_duration_s < min(earlier))
         correct = sum(m.observer_correct for m in summary.steps)
@@ -797,24 +730,11 @@ class SessionController(QObject):
 
     def _back_free_streak(self) -> int:
         n = 0
-        for s in reversed(self.history.regular()):
+        for s in reversed(self.history.all()):
             if s.totals.total_back_presses or s.totals.total_observer_errors:
                 break
             n += 1
         return n
-
-    @staticmethod
-    def trial_score(summary: Optional[RunSummary]) -> Optional[float]:
-        """0.5-step star score from total time vs. the MTM reference (minus errors)."""
-        if summary is None or summary.totals.total_expected_s <= 0:
-            return None
-        ratio = summary.totals.total_duration_s / summary.totals.total_expected_s
-        score = 2.0
-        for limit, value in ((1.0, 5.0), (1.25, 4.5), (1.5, 4.0), (2.0, 3.5), (2.5, 3.0), (3.0, 2.5)):
-            if ratio <= limit:
-                score = value
-                break
-        return max(1.0, score - 0.5 * summary.totals.total_observer_errors)
 
     # --- helpers ------------------------------------------------------------------------------
     def _set_feedback_status(self, status: str) -> None:
@@ -843,10 +763,6 @@ class SessionController(QObject):
         if self.logger is not None:
             self.logger.log_llm_call(rec)
         self.llm_call_added.emit(rec)
-
-    def _log_event(self, message: str) -> None:
-        if self.logger is not None:
-            self.logger.log_state(self.state.value, self.state.value, {"event": message})
 
     def _log_error(self, where: str, message: str) -> None:
         log.warning("%s: %s", where, message)

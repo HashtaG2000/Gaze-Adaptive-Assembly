@@ -1,7 +1,6 @@
 """Break tests: hostile paths and names, oversized / corrupt files, HTML injection, tampered
-content, author tool round trips, i18n fallbacks, caches, survey and calibration maths."""
+content, Enrichments round trips, i18n fallbacks, caches, survey maths, recording deletion."""
 import json
-import math
 import shutil
 
 import pytest
@@ -14,8 +13,7 @@ from app.core.files import (
 )
 from app.core.repository import ContentRepository
 from app.models import InstructionSet, Media, MediaCatalog, RuleSet, Survey
-from app.pipeline.archive import list_sessions, load_session
-from app.pipeline.calibration import angular_error_deg, evaluate_point, summarise
+from app.pipeline.archive import delete_session, list_sessions, load_session
 
 BASE_PATH = PROJECT_ROOT / "data/instruction_sets/duplo_tower_base.json"
 
@@ -227,7 +225,7 @@ def test_i18n_fallbacks(tmp_path):
     assert i18n.t("player.step_of") == "Step {n} of {total}"                # missing fields left as-is
     assert i18n.t("player.step_of", n=1) == "Step 1 of {total}"
     assert i18n.t("player.level") == "player.level"                          # a section is not a string
-    assert i18n.items("archive.columns")[0] == "Participant"
+    assert i18n.items("workspace.recording_columns")[0] == "Recording"
     with pytest.raises(ValueError):
         i18n.configure(lang="../en")
 
@@ -243,18 +241,22 @@ def test_sus_score():
     assert survey.score({ids[0]: 5}) is None
 
 
-def test_calibration_maths():
-    cfg = load_config()
-    cal, screen = cfg.calibration, cfg.screen
-    one_cm = 1 / cal.screen_width_cm
-    assert angular_error_deg(one_cm, 0, cal, screen) == pytest.approx(math.degrees(math.atan(1 / cal.viewing_distance_cm)))
-    exact = evaluate_point((0.5, 0.5), [(0.5, 0.5)] * cal.min_samples, cal, screen)
-    assert exact.error_deg == pytest.approx(0.0)
-    noisy = evaluate_point((0.5, 0.5), [(0.5, 0.5)] * cal.min_samples + [(float("nan"), 0.5), (0.9, 0.9)], cal, screen)
-    assert noisy.error_deg == pytest.approx(0.0)                       # median ignores outliers, NaN dropped
-    few = evaluate_point((0.5, 0.5), [(0.5, 0.5)], cal, screen)
-    assert few.error_deg is None
-    mean, mx, passed = summarise([exact, few], cal)
-    assert not passed                                                  # every point needs data
-    mean, mx, passed = summarise([exact, exact], cal)
-    assert passed and mean == 0
+def test_delete_session_only_removes_recording_folders(tmp_path):
+    root = tmp_path / "sessions"
+    rec = root / "P000042_20261105_101500"
+    (rec / "photos").mkdir(parents=True)
+    (rec / "session.json").write_text("{}", encoding="utf-8")
+    (rec / "photos" / "run001_step01_0001.jpg").write_bytes(b"x")
+    outside = tmp_path / "P000043_20261105_101501"         # right name, wrong place
+    outside.mkdir()
+    (outside / "session.json").write_text("{}", encoding="utf-8")
+    nested = rec / "photos"
+    stray = root / "notes"                                   # inside root, but not a recording
+    stray.mkdir()
+    for bad in (outside, nested, stray, root, root / ".." / "sessions" / ".." / rec.name):
+        with pytest.raises(ValueError):
+            delete_session(root, bad)
+    assert outside.exists() and stray.exists() and rec.exists()
+    delete_session(root, rec)
+    assert not rec.exists() and stray.exists()
+    assert list_sessions(root) == []

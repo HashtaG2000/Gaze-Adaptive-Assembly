@@ -30,7 +30,7 @@ from app.gaze.gazepoint_client import format_msg, parse_messages
 
 # (target, duration_s). "off_screen" = looking down at the bricks.
 DEFAULT_PATTERN: list[tuple[str, float]] = [
-    ("btn_next", 0.3), ("progress", 0.3), ("text", 1.2), ("image", 1.5), ("video", 2.0),
+    ("btn_next", 0.3), ("progress", 0.3), ("gamification", 0.2), ("text", 1.2), ("image", 1.5), ("video", 2.0),
     ("text", 0.6), ("off_screen", 1.5), ("image", 0.8), ("interaction", 0.4), ("btn_next", 0.5),
 ]
 BLINK_EVERY_S = 3.7

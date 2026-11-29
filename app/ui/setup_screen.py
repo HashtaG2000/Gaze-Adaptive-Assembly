@@ -3,7 +3,8 @@
 The selected gaze source and board camera run as soon as they are chosen (so their status and the
 camera preview are visible); "Start session" is enabled only while gaze samples arrive and no
 session is running. On start both are handed to the session. The participant part (ID, questionnaire, item) is
-the intake screen in the participant window (app/ui/intake_screen.py).
+the intake screen in the participant window (app/ui/intake_screen.py). The Live page puts this box
+inside its session container (with the tracker status and End session).
 """
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ from app.models import InstructionSet, SessionMeta
 from app.vision.clients import VISION_NAMES
 from app.ui.icons import set_button_icon
 from app.ui.style import C
+from app.ui.workspace_widgets import section_label
 
 CONDITIONS: tuple[str, ...] = get_args(SessionMeta.model_fields["condition"].annotation) or ("gaze", "time_only")
 GAZE_SOURCES: tuple[str, ...] = ("mouse", "gazepoint", "mock")
@@ -38,27 +40,13 @@ class SetupChoice:
     llm_client: str
     questionnaire: dict[str, Any] = field(default_factory=dict)
     gamification: bool = True   # gamification elements shown at session start
-    calibration: bool = True    # eye-tracker check before the first repetition
 
 
 SourceFactory = Callable[[str], GazeSource]
 
 
-def card() -> QWidget:
-    w = QWidget()
-    w.setObjectName("card")
-    w.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-    return w
-
-
-def section_label(text: str) -> QLabel:
-    lab = QLabel(text)
-    lab.setObjectName("section")
-    return lab
-
-
 class SessionConfigBox(QWidget):
-    """Pre-flight card. start_requested(config dict, running GazeSource, CameraSource)."""
+    """Pre-flight settings. start_requested(config dict, running GazeSource, CameraSource)."""
     start_requested = Signal(object, object, object)
 
     def __init__(self, source_factory: SourceFactory, camera_cfg=None, parent: QWidget | None = None) -> None:
@@ -79,8 +67,6 @@ class SessionConfigBox(QWidget):
         self.llm_combo.addItems(list(LLM_CLIENTS))
         self.gamify_check = QCheckBox(t("cockpit.gamification_start"))
         self.gamify_check.setChecked(True)
-        self.calib_check = QCheckBox(t("cockpit.calibration_start"))
-        self.calib_check.setChecked(True)
         self.camera_combo = QComboBox()
         self.camera_combo.addItems(list(CAMERA_NAMES))
         self.device_combo = QComboBox()
@@ -110,7 +96,6 @@ class SessionConfigBox(QWidget):
         form.addRow(t("workspace.camera"), cam_row)
         form.addRow(t("workspace.checker"), self.checker_combo)
         form.addRow("", self.gamify_check)
-        form.addRow("", self.calib_check)
         left = QVBoxLayout()
         left.addWidget(section_label(t("cockpit.preflight")))
         left.addLayout(form)
@@ -126,17 +111,13 @@ class SessionConfigBox(QWidget):
         middle.addLayout(tiles)
         middle.addWidget(self.st_message)
 
-        box = card()
-        lay = QHBoxLayout(box)
-        lay.setContentsMargins(16, 12, 16, 12)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.addLayout(left, 2)
         lay.addSpacing(24)
         lay.addLayout(middle, 3)
         lay.addSpacing(24)
         lay.addWidget(self.start_btn, 0, Qt.AlignmentFlag.AlignVCenter)
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.addWidget(box)
 
         self.gaze_combo.currentTextChanged.connect(self._switch_source)
         self.camera_combo.currentTextChanged.connect(lambda *_: self._switch_camera())
@@ -167,15 +148,15 @@ class SessionConfigBox(QWidget):
     def config(self) -> dict[str, Any]:
         return {"condition": self.condition.currentText(), "gaze_source_name": self.gaze_combo.currentText(),
                 "llm_client": self.llm_combo.currentText(), "gamification": self.gamify_check.isChecked(),
-                "calibration": self.calib_check.isChecked(), "camera": self.camera_combo.currentText(),
+                "camera": self.camera_combo.currentText(),
                 "camera_device": max(0, self.device_combo.currentIndex()),
                 "checker": self.checker_combo.currentText()}
 
     def set_session_active(self, active: bool) -> None:
         """Lock the controls while a session runs; restart the source preview afterwards."""
         self._session_active = active
-        for w in (self.condition, self.gaze_combo, self.llm_combo, self.gamify_check, self.calib_check,
-                  self.camera_combo, self.device_combo, self.checker_combo):
+        for w in (self.condition, self.gaze_combo, self.llm_combo, self.gamify_check, self.camera_combo,
+                  self.device_combo, self.checker_combo):
             w.setEnabled(not active)
         if not active and self.source is None:
             self._switch_source(self.gaze_combo.currentText())
@@ -236,7 +217,7 @@ class SessionConfigBox(QWidget):
         try:
             self.source = self.source_factory(name)
             self.source.start()
-        except Exception as exc:  # noqa: BLE001 - shown in the cockpit
+        except Exception as exc:  # noqa: BLE001 - shown in the pre-flight
             self._source_error = f"{name}: {exc}"
             self.source = None
         self._refresh()

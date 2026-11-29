@@ -7,17 +7,16 @@ sessions/<participant_id>_<YYYYmmdd_HHMMSS>/
     events.jsonl        step events (kind=step) and controller state transitions (kind=state)
     decisions.jsonl     participant decisions
     observations.jsonl  observer verification per step (correct / error)
-    calibration.jsonl   eye-tracker checks (start and drift checks)
     verifications.jsonl camera checks (a reviewed check is written again with `reviewed` set)
+    advice.jsonl        shadow advice after every repetition: rule engine and LLM (features + decision)
     photos/             board photos taken after every step
     llm_calls.jsonl     every LLM call: full prompt, raw response, validation
     summaries.json      all RunSummaries (rewritten after every run)
-    survey.json         post-session questionnaire
+    survey.json         post-session questionnaires ({"surveys": [...]}, one record per questionnaire)
     versions/           every instruction set version used
 """
 from __future__ import annotations
 
-import json
 import re
 import shutil
 import time
@@ -30,12 +29,12 @@ from pydantic import BaseModel
 from app import clock
 from app.core.files import write_json_atomic, write_text_atomic
 from app.models import (
-    CalibrationRecord, DecisionRecord, GazeSample, InstructionSet, LLMCallRecord, ObservationRecord,
-    RunSummary, SessionMeta, StateTransitionRecord, StepEvent, SurveyRecord, VerificationRecord,
+    DecisionRecord, GazeSample, InstructionSet, LLMCallRecord, ObservationRecord, RunSummary, SessionMeta,
+    StateTransitionRecord, StepEvent, SurveyRecord, VerificationRecord,
 )
 
 _JSONL_FILES = ("gaze.jsonl", "events.jsonl", "decisions.jsonl", "llm_calls.jsonl", "observations.jsonl",
-                "calibration.jsonl", "verifications.jsonl")
+                "verifications.jsonl", "advice.jsonl")
 PARTICIPANT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 FLUSH_INTERVAL_S = 1.0
 
@@ -52,7 +51,6 @@ class SessionLogger:
         self.dir = Path(sessions_root) / f"{meta.participant_id}_{stamp}"
         self.dir.mkdir(parents=True, exist_ok=False)
         (self.dir / "versions").mkdir()
-        self.photos_dir = self.dir / "photos"
         write_text_atomic(self.dir / "session.json", meta.model_dump_json(indent=2))
         if config_path is not None and Path(config_path).is_file():
             shutil.copyfile(config_path, self.dir / "config.yaml")
@@ -84,8 +82,8 @@ class SessionLogger:
     def log_verification(self, rec: VerificationRecord) -> None:
         self._write("verifications.jsonl", rec, flush=True)
 
-    def log_calibration(self, rec: CalibrationRecord) -> None:
-        self._write("calibration.jsonl", rec, flush=True)
+    def log_advice(self, rec: BaseModel) -> None:
+        self._write("advice.jsonl", rec, flush=True)
 
     def write_summaries(self, summaries: list[RunSummary]) -> None:
         """Rewrite summaries.json with the full run history (atomic replace)."""
@@ -93,8 +91,8 @@ class SessionLogger:
             return
         write_json_atomic(self.dir / "summaries.json", [s.model_dump(mode="json") for s in summaries])
 
-    def write_survey(self, rec: SurveyRecord) -> None:
-        write_text_atomic(self.dir / "survey.json", rec.model_dump_json(indent=2))
+    def write_surveys(self, records: list[SurveyRecord]) -> None:
+        write_json_atomic(self.dir / "survey.json", {"surveys": [r.model_dump(mode="json") for r in records]})
 
     def save_version(self, iset: InstructionSet) -> Path:
         """Save an instruction set version once (versions/v<level>.json)."""
@@ -132,6 +130,3 @@ class SessionLogger:
         if flush or time.monotonic() - self._last_flush > FLUSH_INTERVAL_S:
             self.flush()
 
-
-def json_dump(obj: Any) -> str:
-    return json.dumps(obj, ensure_ascii=False)

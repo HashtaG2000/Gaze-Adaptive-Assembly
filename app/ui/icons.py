@@ -16,32 +16,31 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 ICONS = {
     # navigation / actions
     "back": "fa6s.arrow-left", "next": "fa6s.arrow-right", "play": "fa6s.circle-play",
-    "adjust": "fa6s.pen-to-square", "check": "fa6s.check", "check_double": "fa6s.check-double",
-    "close": "fa6s.xmark", "revert": "fa6s.rotate-left", "export": "fa6s.file-export", "stop": "fa6s.stop",
+    "check": "fa6s.check",
+    "close": "fa6s.xmark", "revert": "fa6s.rotate-left", "export": "fa6s.file-export",
     # screen headers
     "app": "fa6s.eye", "welcome": "fa6s.shapes", "direction": "fa6s.sliders", "elements": "fa6s.list-check",
     "proposal": "fa6s.wand-magic-sparkles", "feedback": "fa6s.clipboard-question", "done": "fa6s.circle-check",
     "thinking": "fa6s.brain", "warning": "fa6s.circle-exclamation", "item": "fa6s.cubes",
     # gamification
     "streak": "fa6s.bolt", "level": "fa6s.medal", "level_up": "fa6s.circle-arrow-up", "trophy": "fa6s.trophy",
-    "star": "fa6s.star", "star_half": "fa6s.star-half-stroke", "star_empty": "fa5.star",
+    "star": "fa6s.star", "star_empty": "fa5.star",
     # elements
     "text": "fa6s.font", "image": "fa6s.image", "video": "fa6s.video", "gamification": "fa6s.trophy",
-    "keyboard": "fa6s.keyboard",
-    # researcher panel
-    "dot": "fa6s.circle", "user": "fa6s.user", "condition": "fa6s.flask", "gaze": "fa6s.eye", "llm": "fa6s.robot",
+    # Workspace
+    "dot": "fa6s.circle", "user": "fa6s.user", "condition": "fa6s.flask", "gaze": "fa6s.eye",
     "repetition": "fa6s.repeat", "version": "fa6s.code-branch", "valid": "fa6s.circle-check",
     "invalid": "fa6s.circle-xmark",
     # new design
     "check_circle": "fa6s.circle-check", "circle_empty": "fa5.circle", "square_empty": "fa5.square",
-    "square_check": "fa6s.square-check", "guide": "fa6s.helmet-safety", "flag": "fa6s.flag-checkered",
-    "bullseye": "fa6s.bullseye", "power": "fa6s.power-off", "cockpit": "fa6s.sliders", "lab": "fa6s.flask-vial",
+    "flag": "fa6s.flag-checkered",
+    "power": "fa6s.power-off", "cockpit": "fa6s.sliders",
     "sessions": "fa6s.folder-open", "author": "fa6s.pen-ruler", "chart": "fa6s.chart-line", "save": "fa6s.floppy-disk",
     "plus": "fa6s.plus", "trash": "fa6s.trash", "up": "fa6s.arrow-up", "down": "fa6s.arrow-down",
-    "import": "fa6s.file-import", "copy": "fa6s.copy", "refresh": "fa6s.rotate", "video_off": "fa6s.video-slash",
-    "hidden": "fa6s.eye-slash", "trial": "fa6s.flask", "difficulty": "fa6s.gauge", "compact": "fa6s.layer-group",
+    "import": "fa6s.file-import", "copy": "fa6s.copy", "refresh": "fa6s.rotate",
+    "difficulty": "fa6s.gauge", "compact": "fa6s.layer-group",
     "rules": "fa6s.scale-balanced", "media": "fa6s.photo-film", "steps": "fa6s.list-ol", "live": "fa6s.tower-broadcast",
-    "merge": "fa6s.code-merge", "chevron_down": "fa6s.chevron-down", "chevron_right": "fa6s.chevron-right",
+    "chevron_down": "fa6s.chevron-down", "chevron_right": "fa6s.chevron-right",
     "camera": "fa6s.camera",
 }
 
@@ -121,11 +120,6 @@ class IconTile(QLabel):
         self.setObjectName(object_name)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._px = 0
-
-    def set_icon(self, key: str, color: Optional[str] = None) -> None:
-        self.key, self.color = key, color or self.color
-        self._px = 0
-        self._refresh()
 
     def _refresh(self) -> None:
         px = max(10, int(min(self.width(), self.height()) * 0.5))

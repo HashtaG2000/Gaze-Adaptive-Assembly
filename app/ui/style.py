@@ -1,7 +1,7 @@
 """Shared look (after the HTML design prototype). Colours and fonts come from data/theme.json.
 
 Participant screens: light slate surfaces, one blue accent, rounded cards, coloured chips.
-Experimenter cockpit / author tool: dark zinc theme with explicit colours for every widget
+Workspace (experimenter): dark zinc theme with explicit colours for every widget
 (nothing inherits the OS palette, so text is always readable).
 
 Labels are PLAIN TEXT by default: text from instruction files or the LLM is never interpreted
@@ -58,14 +58,14 @@ MONO_FAMILY = f'"{MONO_NAME}", "Cascadia Mono", monospace'
 
 # named constants (used throughout the UI)
 SLATE_50, SLATE_100, SLATE_200, SLATE_300 = C["slate_50"], C["slate_100"], C["slate_200"], C["slate_300"]
-SLATE_400, SLATE_500, SLATE_600, SLATE_700 = C["slate_400"], C["slate_500"], C["slate_600"], C["slate_700"]
+SLATE_400, SLATE_500, SLATE_700 = C["slate_400"], C["slate_500"], C["slate_700"]
 SLATE_800, SLATE_900 = C["slate_800"], C["slate_900"]
 BLUE_50, BLUE_100, BLUE_200, BLUE_300 = C["blue_50"], C["blue_100"], C["blue_200"], C["blue_300"]
 BLUE_600, BLUE_700, BLUE_900 = C["blue_600"], C["blue_700"], C["blue_900"]
 AMBER_100, AMBER_300, AMBER_400, AMBER_500 = C["amber_100"], C["amber_300"], C["amber_400"], C["amber_500"]
-AMBER_600, AMBER_700, AMBER_800, AMBER_900 = C["amber_600"], C["amber_700"], C["amber_800"], C["amber_900"]
+AMBER_700, AMBER_900 = C["amber_700"], C["amber_900"]
 EMERALD_100, EMERALD_300, EMERALD_400 = C["emerald_100"], C["emerald_300"], C["emerald_400"]
-EMERALD_500, EMERALD_600, EMERALD_700, EMERALD_800 = C["emerald_500"], C["emerald_600"], C["emerald_700"], C["emerald_800"]
+EMERALD_600, EMERALD_700, EMERALD_800 = C["emerald_600"], C["emerald_700"], C["emerald_800"]
 ROSE_50, ROSE_100, ROSE_300, ROSE_800 = C["rose_50"], C["rose_100"], C["rose_300"], C["rose_800"]
 
 BG = SLATE_50
@@ -196,7 +196,7 @@ def screen_stylesheet(scale: float) -> str:
 
 
 def cockpit_stylesheet() -> str:
-    """Dark experimenter theme (HTML 'cockpit'): every widget type gets explicit colours."""
+    """Dark Workspace theme: every widget type gets explicit colours."""
     bg, card, inp, brd = C["cockpit_bg"], C["cockpit_card"], C["cockpit_input"], C["cockpit_border"]
     z1, z2, z3, z4, z5 = C["zinc_100"], C["zinc_200"], C["zinc_300"], C["zinc_400"], C["zinc_500"]
     return f"""
@@ -204,6 +204,7 @@ def cockpit_stylesheet() -> str:
         QMainWindow, QDialog, QWidget#root {{ background: {bg}; }}
         QLabel {{ background: transparent; color: {z2}; }}
         QWidget#card {{ background: {card}; border: 1px solid {brd}; border-radius: 10px; }}
+        QWidget#panel {{ background: transparent; border: 1px solid {brd}; border-radius: 8px; }}
         QWidget#tile {{ background: {inp}; border: 1px solid {brd}; border-radius: 8px; }}
         QLabel#section {{ color: {z4}; font-size: 11px; font-weight: 700; letter-spacing: 1px; }}
         QLabel#app_title {{ font-size: 18px; font-weight: 700; color: {z1}; }}
@@ -376,6 +377,10 @@ class OptionCard(QPushButton):
         px = max(14, self.title.fontMetrics().height())
         key = "check_circle" if self.isChecked() else (self.icon_key or "circle_empty")
         color = ACCENT if self.isChecked() else SLATE_400
+        if self.mark.minimumWidth() != px:        # never narrower than the icon (it was clipped)
+            self.mark.setMinimumSize(px, px)
+            self.mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.mark.updateGeometry()
         self.mark.setPixmap(icon(key, color).pixmap(px, px))
 
     def resizeEvent(self, e) -> None:

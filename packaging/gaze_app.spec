@@ -10,7 +10,7 @@ a = Analysis(
     [ROOT + "/app/main.py"],
     pathex=[ROOT],
     datas=collect_data_files("qtawesome") + collect_data_files("pyqtgraph"),
-    hiddenimports=collect_submodules("app") + ["google.genai"],
+    hiddenimports=collect_submodules("app") + ["google.genai", "openpyxl"],
     excludes=["tkinter", "pytest", "matplotlib"],
     noarchive=False,
 )

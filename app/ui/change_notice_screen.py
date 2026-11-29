@@ -1,7 +1,7 @@
-"""Trial intro (participant-facing): the LLM's message, what changes, and that the next run is a
-trial run which does not count as a repetition.
+"""Change notice (participant-facing): the layout change the participant asked for is applied.
 
-Buttons: "Start trial run" (accepted) / "Keep my current layout" (rejected).
+Shows the LLM's short message and what changed. There is nothing to accept or try out: the next
+repetition simply uses the new layout. One button: "Continue" (continue_clicked).
 """
 from __future__ import annotations
 
@@ -32,28 +32,23 @@ class _ChangeItem(QWidget):
         self.mark.setPixmap(pixmap("check_circle", ACCENT, px))
 
 
-class TrialIntroScreen(ScaledScreen):
-    accepted = Signal()
-    rejected = Signal()
+class ChangeNoticeScreen(ScaledScreen):
+    continue_clicked = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.header = ScreenHeader("proposal", "blue")
-        self.header.set(t("trial_intro.title"), t("trial_intro.subtitle"))
+        self.header.set(t("change_notice.title"), t("change_notice.subtitle"))
         self.message = label("", "msgcard", align=Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.level_chip = Chip("", "emerald", ["level_up"])
         self.level_chip.hide()
         self.items_box = QVBoxLayout()
         self.items_box.setSpacing(14)
-        self.note = label(t("trial_intro.note"), "muted", align=Qt.AlignmentFlag.AlignLeft)
-        self.btn_reject = button("  " + t("trial_intro.keep_current"), "secondary", "revert")
-        self.btn_accept = button(t("trial_intro.start") + "  ", "success", "play", trailing=True)
-        self.btn_reject.clicked.connect(lambda: self._decide(self.rejected))
-        self.btn_accept.clicked.connect(lambda: self._decide(self.accepted))
+        self.btn_continue = button(t("change_notice.continue") + "  ", "primary", "play", trailing=True)
+        self.btn_continue.clicked.connect(self._continue)
         buttons = QHBoxLayout()
-        buttons.addWidget(self.btn_reject)
         buttons.addStretch(1)
-        buttons.addWidget(self.btn_accept)
+        buttons.addWidget(self.btn_continue)
         chip_row = QHBoxLayout()
         chip_row.addWidget(self.level_chip)
         chip_row.addStretch(1)
@@ -65,17 +60,15 @@ class TrialIntroScreen(ScaledScreen):
         lay.addSpacing(16)
         lay.addLayout(chip_row)
         lay.addSpacing(20)
-        lay.addWidget(label(t("trial_intro.changes_title"), "section", align=Qt.AlignmentFlag.AlignLeft))
+        lay.addWidget(label(t("change_notice.changes_title"), "section", align=Qt.AlignmentFlag.AlignLeft))
         lay.addSpacing(12)
         lay.addLayout(self.items_box)
         lay.addStretch(1)
-        lay.addWidget(self.note)
-        lay.addSpacing(20)
         lay.addWidget(divider())
         lay.addSpacing(24)
         lay.addLayout(buttons)
 
-    def show_intro(self, message: str, items: list[str], level_up: Optional[str] = None) -> None:
+    def show_notice(self, message: str, items: list[str], level_up: Optional[str] = None) -> None:
         self.message.setText(message)
         while self.items_box.count():
             w = self.items_box.takeAt(0).widget()
@@ -85,12 +78,9 @@ class TrialIntroScreen(ScaledScreen):
             self.items_box.addWidget(_ChangeItem(text))
         self.level_chip.setText(level_up or "")
         self.level_chip.setVisible(bool(level_up))
-        self.btn_accept.setEnabled(True)
-        self.btn_reject.setEnabled(True)
+        self.btn_continue.setEnabled(True)
 
-    def _decide(self, signal) -> None:
-        if not self.btn_accept.isEnabled():
-            return
-        self.btn_accept.setEnabled(False)
-        self.btn_reject.setEnabled(False)
-        signal.emit()
+    def _continue(self) -> None:
+        if self.btn_continue.isEnabled():
+            self.btn_continue.setEnabled(False)
+            self.continue_clicked.emit()

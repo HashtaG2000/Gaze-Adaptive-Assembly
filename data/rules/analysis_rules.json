@@ -1,12 +1,12 @@
 {
   "version": 2,
   "draft": true,
-  "note": "DRAFT written as a starting point - review and edit in the Author tool before the study. Enabled rules are inserted into every LLM prompt.",
+  "note": "DRAFT written as a starting point - review and edit in Workspace -> Enrichments -> LLM rules before the study. Enabled rules are inserted into every LLM prompt.",
   "rules": [
     {"id": "R01", "category": "Role", "enabled": true,
      "text": "The participant chose the direction (shorter, same steps, more detailed) and which elements to hide or show; these choices are final. You decide how far to go and which individual steps change, based on the data."},
     {"id": "R02", "category": "Data", "enabled": true,
-     "text": "Use only runs of the current version that are not trial runs (is_trial false) to judge progress. Fewer than 2 such runs: be conservative."},
+     "text": "Use only runs of the current version to judge progress. Fewer than 2 such runs: be conservative."},
     {"id": "R03", "category": "Compaction", "enabled": true,
      "text": "For 'compress' from level 0 choose level 2 only if the participant is clearly fluent: the last two runs differ by less than about 15 % in total duration, have no back presses and no observer errors, and most steps are close to the reference (duration_vs_expected_ratio below about 1.5). Otherwise choose level 1."},
     {"id": "R04", "category": "Compaction", "enabled": true,

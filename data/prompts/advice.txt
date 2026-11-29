@@ -1,0 +1,37 @@
+You advise the adaptation module of a research prototype for step-by-step assembly instructions
+(Duplo bricks). A participant repeats the same assembly several times. After repetition
+$repetition decide whether the instructions should be adapted NOW, and how. Your answer is only
+recorded for research; it is not shown to the participant.
+
+# What a good adaptation looks like (guidance, use your judgement)
+- Adapt when the participant has learned the current version: times have levelled off (small
+  changes from run to run are normal noise - the features already mark runs within the tolerance
+  as time_stable), no recent errors, few back presses.
+- Too early is worse than too late: during the first repetitions everyone explores the layout.
+- Struggle (errors, back presses, times far above the MTM reference, rising times) means: no
+  adaptation yet. The further above the reference, the longer to wait.
+- Condition gaze only: falling dwell on an element and more looking away (at the bricks) mean it is
+  needed less. A steadily low share of the video or the text suggests hiding it; the image usually
+  stays an anchor. Fewer transitions per step mean less searching.
+- "merge" = combine each pick with its place into one step (fewer steps). hide_* = remove that
+  element from the screen.
+
+# Input
+Condition: $condition (time_only = no gaze data available)
+Allowed actions now: $allowed
+Reference learning curve: $reference_doc
+```json
+$reference
+```
+Features of this participant (computed by the app; history oldest first):
+```json
+$features
+```
+
+# Output
+Return ONLY one JSON object matching this schema (no markdown, no extra fields):
+```json
+$schema
+```
+- adapt_now: true exactly when action is not "none". action: one of the allowed actions.
+- confidence: 0.0-1.0. reason: one or two sentences (English) naming the evidence you used.

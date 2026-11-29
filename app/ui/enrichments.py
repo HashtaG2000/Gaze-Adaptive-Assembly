@@ -94,8 +94,6 @@ def _confirm(parent: QWidget, name: str) -> bool:
 # --- instruction sets -------------------------------------------------------------------------------
 
 class SetEditor(QWidget):
-    COLS = ("type", "part", "positions", "text", "expected", "media")
-
     def __init__(self, repo: ContentRepository) -> None:
         super().__init__()
         self.repo = repo

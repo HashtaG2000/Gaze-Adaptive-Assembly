@@ -18,7 +18,7 @@ class GazeSample(BaseModel):
 
 
 class StepEvent(BaseModel):
-    """run = sequence number of the run in the session (regular repetitions AND trial runs)."""
+    """run = sequence number of the run (repetition) in the session."""
     model_config = ConfigDict(extra="forbid")
 
     kind: Literal["step"] = "step"  # distinguishes step events from state records in events.jsonl

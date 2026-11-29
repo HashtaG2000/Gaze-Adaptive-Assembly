@@ -31,7 +31,9 @@ class OllamaClient:
             "messages": [{"role": "user", "content": prompt}],
             "format": schema,
             "stream": False,
-            "options": {"temperature": self.cfg.temperature},
+            "options": {"temperature": self.cfg.temperature,
+                        **({"num_ctx": self.cfg.num_ctx} if self.cfg.num_ctx else {})},
+            **({"think": self.cfg.think} if self.cfg.think is not None else {}),
         }).encode("utf-8")
         req = urllib.request.Request(self.url, data=body, method="POST",
                                      headers={"Content-Type": "application/json"})
@@ -54,10 +56,3 @@ class OllamaClient:
         if not isinstance(text, str) or not text.strip():
             raise LLMError("empty response from Ollama")
         return text
-
-    def ping(self) -> bool:
-        try:
-            with urllib.request.urlopen(f"http://{self.cfg.host}:{self.cfg.port}/api/tags", timeout=2):  # noqa: S310
-                return True
-        except (urllib.error.URLError, TimeoutError, OSError):
-            return False

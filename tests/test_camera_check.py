@@ -92,7 +92,7 @@ def test_missing_reference_or_checker_off_needs_review(session, tmp_path):
     ctl.force_end()
 
     no_ref = BASE.model_copy(update={"steps": [s.model_copy(update={"reference_image": None}) for s in BASE.steps]})
-    ctl2, win2, src2 = camera_session(session, tmp_path)
+    ctl2, win2, src2 = camera_session(session, tmp_path, pid="E2E0002")   # own folder, even in the same second
     ctl2.current_set = no_ref
     play(ctl2, win2, src2)
     wait_until(all_checked(ctl2, BASE.n_steps), 15000)

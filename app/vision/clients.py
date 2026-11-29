@@ -70,13 +70,16 @@ class OllamaVision:
         self.url = f"http://{o.host}:{o.port}/api/chat"
         self.model = cfg.verification.ollama_model
         self.temperature = o.temperature
+        self.think = o.think
+        self.num_ctx = o.num_ctx
         self.timeout = cfg.verification.timeout_s
         self.name = f"ollama:{self.model}"
 
     def compare(self, prompt: str, schema: dict[str, Any], reference: bytes, photo: bytes) -> str:
         body = json.dumps({
             "model": self.model, "stream": False, "format": schema,
-            "options": {"temperature": self.temperature},
+            "options": {"temperature": self.temperature, **({"num_ctx": self.num_ctx} if self.num_ctx else {})},
+            **({"think": self.think} if self.think is not None else {}),
             "messages": [{"role": "user", "content": prompt + "\n(Image 1 = REFERENCE, image 2 = PHOTO.)",
                           "images": [base64.b64encode(reference).decode(), base64.b64encode(photo).decode()]}],
         }).encode()

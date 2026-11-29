@@ -98,7 +98,8 @@ def check(cfg: AppConfig, repo: ContentRepository) -> int:
     rules = repo.rules()
     print(f"Rules: {sum(r.enabled for r in rules.rules)} enabled of {len(rules.rules)}")
     if cfg.post_survey.enabled:
-        print(f"Post survey '{cfg.post_survey.survey}': {'found' if repo.survey(cfg.post_survey.survey) else 'MISSING'}")
+        for sid in cfg.post_survey.surveys:
+            print(f"Post survey '{sid}': {'found' if repo.survey(sid) else 'MISSING'}")
     print(f"{cfg.llm.gemini.api_key_env}: {'set' if os.environ.get(cfg.llm.gemini.api_key_env) else 'not set'}")
     return 0 if ok else 1
 
@@ -154,7 +155,7 @@ def show_participant_window(win: QWidget, cfg: AppConfig, windowed: bool) -> Non
 
 
 def show_panel(panel: QWidget, cfg: AppConfig) -> None:
-    """Put the cockpit on a monitor other than the participant's, if there is one."""
+    """Put the Workspace on a monitor other than the participant's, if there is one."""
     tracked = _screen(cfg)
     others = [s for s in QGuiApplication.screens() if s is not tracked]
     if others:

@@ -4,4 +4,4 @@ Per step of a run summary (`steps[]`, step_index refers to that run's version; c
 - back_presses: how often "Back" was pressed on this step
 - observer_errors / observer_correct: experimenter verification of the physical assembly
 Per run (`totals`): total_duration_s, total_expected_s, total_back_presses, total_observer_errors.
-Run fields: run (sequence number), repetition (null for trial runs), is_trial, version_level, settings.
+Run fields: run (sequence number), repetition, version_level, settings.

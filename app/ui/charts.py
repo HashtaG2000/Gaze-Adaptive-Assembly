@@ -1,4 +1,4 @@
-"""pyqtgraph helpers for the dark cockpit (colours from data/theme.json -> chart).
+"""pyqtgraph helpers for the dark Workspace (colours from data/theme.json -> chart).
 
 Categorical colours are used in a fixed order (same AOI group = same colour everywhere).
 Legends sit in a row above the plot so they never cover data; bars show values on hover and
@@ -26,7 +26,7 @@ def colour(i: int) -> str:
     return PALETTE[i % len(PALETTE)]
 
 
-# AOIs folded into six groups; fixed order = fixed colour
+# AOIs folded into seven groups; fixed order = fixed colour
 AOI_GROUPS: list[tuple[str, tuple[str, ...], str]] = [
     ("text", ("text",), colour(0)),
     ("image", ("image",), colour(1)),
@@ -34,6 +34,7 @@ AOI_GROUPS: list[tuple[str, tuple[str, ...], str]] = [
     ("navigation", ("progress", "interaction", "btn_back", "btn_next"), colour(3)),
     ("off-screen", ("off_screen",), colour(4)),
     ("other / invalid", ("other", "invalid"), colour(5)),
+    ("gamification", ("gamification",), colour(6)),
 ]
 
 pg.setConfigOptions(antialias=True, background=SURFACE, foreground=TEXT)

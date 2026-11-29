@@ -94,10 +94,8 @@ def test_hidden_elements_keep_positions(player, iset):
     p.load(hidden, 1)
     assert not p.text.isVisible() and not p.video.isVisible()
     assert p.image.isVisible()
-    # removed elements leave a "removed per participant request" placeholder in their own AOI
-    assert p.placeholders["text"].isVisible() and p.placeholders["video"].isVisible()
-    assert not p.placeholders["image"].isVisible()
-    assert p.placeholders["video"].geometry().getRect() == before["video"]
+    # removed elements leave blank space: no placeholder widget is drawn anywhere
+    assert not hasattr(p, "placeholders")
     assert {k: w.geometry().getRect() for k, w in p.elements.items()} == before
 
 
@@ -138,12 +136,14 @@ def test_logger_rejects_unsafe_participant_id(tmp_path):
         SessionLogger(tmp_path, meta)
 
 
-def test_trial_run_label_and_chips(player, iset):
+def test_gamification_chips_live_in_their_own_aoi(player, iset):
     p, events, finished = player
-    p.load(iset, 4, run_label="Trial run", trial=True, streak=3)
-    assert p.run_chip.text() == "Trial run" and p.run_chip.kind == "emerald"
+    p.load(iset, 4, run_label="Repetition 4", streak=3)
+    assert p.run_chip.text() == "Repetition 4" and p.run_chip.kind == "neutral"
     assert p.streak_chip.text() == "Streak: 3" and p.badges.isVisible()
     assert p.text.gamified
+    for chip in (p.run_chip, p.streak_chip, p.points_chip, p.level_chip):
+        assert p.gamification.isAncestorOf(chip) and not p.progress.isAncestorOf(chip)
     p.set_streak(5)
     assert p.streak_chip.text() == "Streak: 5"
     for _ in range(iset.n_steps):
@@ -156,7 +156,8 @@ def test_gamification_off_hides_badges(player, iset):
     off = iset.model_copy(update={"settings": iset.settings.model_copy(update={"hidden_elements": ["gamification"]})})
     p.load(off, 1, run_label="Repetition 1")
     assert not p.badges.isVisible() and not p.text.gamified
-    assert p.run_chip.isVisible()              # the run label is always shown
+    assert not p.run_chip.isVisible()          # the repetition chip is part of gamification
+    assert p.gamification.isVisible()          # ... and its AOI stays as blank space
 
 
 def test_media_outside_media_folder_is_never_loaded(player, iset, tmp_path):

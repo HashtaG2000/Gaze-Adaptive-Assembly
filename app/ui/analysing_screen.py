@@ -6,13 +6,13 @@ from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtCore import QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from app.i18n import t
 from app.ui.icons import pixmap
-from app.ui.style import ACCENT, BLUE_100, BLUE_200, BLUE_50, ScaledScreen, icon_tile, label
+from app.ui.style import ACCENT, BLUE_200, BLUE_50, ScaledScreen, icon_tile, label
 
 
 class Spinner(QWidget):

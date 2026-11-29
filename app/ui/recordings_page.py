@@ -1,8 +1,11 @@
 """Workspace -> Recordings: every stored session (newest first), filterable, with details.
 
 Selecting a row shows the session's details and its last board photo; "Open in Visualizations"
-loads it (read-only) into the Visualizations page. The running session is marked "live".
-The index is cached by file modification time, so refreshing is cheap.
+loads it (read-only) into the Visualizations page; "Export package" writes CSV + JSON; "Delete"
+removes the recording folder with everything in it (after a confirmation). "Study export"
+combines every finished recording into one analysis workbook (app/pipeline/study_export.py).
+The running session is marked "live", cannot be deleted and is not part of a study export. The index is cached by file modification time, so
+refreshing is cheap.
 """
 from __future__ import annotations
 
@@ -13,12 +16,13 @@ from typing import Optional
 from PySide6.QtCore import QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import (
-    QAbstractItemView, QHBoxLayout, QHeaderView, QLineEdit, QSplitter, QTableWidget, QTableWidgetItem,
-    QVBoxLayout, QWidget,
+    QAbstractItemView, QHBoxLayout, QHeaderView, QLineEdit, QMessageBox, QSplitter, QTableWidget,
+    QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from app.i18n import items, t
-from app.pipeline.archive import SessionInfo, list_sessions
+from app.pipeline.archive import SessionInfo, delete_session, list_sessions
+from app.pipeline.study_export import export_study
 from app.ui.workspace_widgets import ImageView, btn, card, export_dir, load_pixmap, plain, section_label
 
 THUMB = QSize(72, 40)
@@ -45,10 +49,12 @@ def hms(seconds: float) -> str:
 
 class RecordingsPage(QWidget):
     open_requested = Signal(object)      # session folder (Path)
+    deleted = Signal(object)             # session folder (Path), already removed from disk
 
-    def __init__(self, sessions_root: Path, parent: QWidget | None = None) -> None:
+    def __init__(self, sessions_root: Path, exports_root: Optional[Path] = None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.root = Path(sessions_root)
+        self.exports_root = Path(exports_root) if exports_root else self.root.parent / "exports"
         self.sessions: list[SessionInfo] = []
         self.live_folder: Optional[Path] = None
 
@@ -58,6 +64,8 @@ class RecordingsPage(QWidget):
         self.filter.textChanged.connect(self._apply_filter)
         self.btn_refresh = btn(t("archive.refresh"), "refresh")
         self.btn_refresh.clicked.connect(self.refresh)
+        self.btn_study = btn(t("workspace.study_export"), "export")
+        self.btn_study.clicked.connect(self._study_export)
         cols = items("workspace.recording_columns") or ["Recording", "Duration", "Recorded", "Condition", "Runs",
                                                         "Status"]
         self.table = QTableWidget(0, len(cols))
@@ -77,6 +85,7 @@ class RecordingsPage(QWidget):
         top = QHBoxLayout()
         top.addWidget(self.filter, 1)
         top.addWidget(self.btn_refresh)
+        top.addWidget(self.btn_study)
         left = QWidget()
         ll = QVBoxLayout(left)
         ll.setContentsMargins(0, 0, 0, 0)
@@ -92,7 +101,9 @@ class RecordingsPage(QWidget):
         self.btn_open.setObjectName("start")
         self.btn_folder = btn(t("workspace.open_folder"), "sessions")
         self.btn_export = btn(t("cockpit.export"), "export")
+        self.btn_delete = btn(t("workspace.delete_recording"), "trash", "danger")
         self.btn_open.clicked.connect(self._open)
+        self.btn_delete.clicked.connect(self._delete)
         self.btn_folder.clicked.connect(self._open_folder)
         self.btn_export.clicked.connect(lambda: export_dir(self._selected().folder if self._selected() else None,
                                                            self))
@@ -107,6 +118,7 @@ class RecordingsPage(QWidget):
         row.addWidget(self.btn_folder)
         row.addWidget(self.btn_export)
         rl.addLayout(row)
+        rl.addWidget(self.btn_delete)
 
         split = QSplitter()
         split.addWidget(left)
@@ -128,7 +140,7 @@ class RecordingsPage(QWidget):
         status = {"ok": t("archive.status_ok"), "incomplete": t("archive.status_incomplete"),
                   "broken": t("archive.status_broken")}
         for r, s in enumerate(self.sessions):
-            live = self.live_folder is not None and s.folder.resolve() == self.live_folder
+            live = self._is_live(s)
             name = QTableWidgetItem(f"{s.participant_id}\n{s.folder.name}")
             pm = load_pixmap(s.last_photo)
             if pm is not None:
@@ -159,10 +171,14 @@ class RecordingsPage(QWidget):
         r = rows[0].row()
         return self.sessions[r] if 0 <= r < len(self.sessions) else None
 
+    def _is_live(self, s: SessionInfo) -> bool:
+        return self.live_folder is not None and s.folder.resolve() == self.live_folder
+
     def _show_details(self) -> None:
         s = self._selected()
         for b in (self.btn_open, self.btn_folder, self.btn_export):
             b.setEnabled(s is not None and s.status != "broken")
+        self.btn_delete.setEnabled(s is not None and not self._is_live(s))
         if s is None:
             self.preview.set_image(None, t("workspace.select_recording"))
             self.details.setText("")
@@ -182,3 +198,36 @@ class RecordingsPage(QWidget):
         s = self._selected()
         if s is not None:
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(s.folder)))
+
+    def _study_export(self) -> None:
+        folders = [s.folder for s in self.sessions if s.status != "broken" and not self._is_live(s)]
+        if not folders:
+            QMessageBox.information(self, t("workspace.study_export"), t("workspace.study_export_none"))
+            return
+        try:
+            xlsx, n, skipped = export_study(folders, self.exports_root)
+        except Exception as exc:  # noqa: BLE001 - shown to the experimenter
+            QMessageBox.critical(self, t("workspace.study_export_failed"), str(exc))
+            return
+        text = t("workspace.study_export_done", n=n, path=xlsx)
+        if skipped:
+            text += "\n\n" + "\n".join(skipped[:10])
+        QMessageBox.information(self, t("workspace.study_export"), text)
+
+    def _delete(self) -> None:
+        s = self._selected()
+        if s is None or self._is_live(s):
+            return
+        answer = QMessageBox.warning(
+            self, t("workspace.delete_title"), t("workspace.delete_confirm", pid=s.participant_id, folder=s.folder.name),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            delete_session(self.root, s.folder)
+        except (OSError, ValueError) as exc:
+            QMessageBox.critical(self, t("workspace.delete_title"), t("workspace.delete_failed", error=exc))
+            self.refresh()
+            return
+        self.deleted.emit(s.folder)
+        self.refresh()

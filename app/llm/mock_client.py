@@ -31,13 +31,16 @@ class MockLLMClient:
                       payload: dict[str, Any]) -> str:
         if call == "analysis":
             return json.dumps(mock_analysis(payload), ensure_ascii=False)
+        if call == "advice":
+            from app.advice.llm_advice import mock_advice
+            return json.dumps(mock_advice(payload), ensure_ascii=False)
         return json.dumps(mock_generation(payload), ensure_ascii=False)
 
 
 def _struggled_base_steps(payload: dict[str, Any]) -> list[int]:
     cur_version = payload["current_version_level"]
     covers = {s["step_index"]: s["covers_base_steps"] for s in payload.get("current_steps", [])}
-    runs = [s for s in payload["run_summaries"] if s["version_level"] == cur_version and not s["is_trial"]]
+    runs = [s for s in payload["run_summaries"] if s["version_level"] == cur_version]
     if not runs:
         return []
     out: set[int] = set()
@@ -51,7 +54,7 @@ def mock_analysis(payload: dict[str, Any]) -> dict[str, Any]:
     direction = payload["participant_request"]["direction"]
     allowed = payload["allowed_target_merge_levels"]
     cur_version = payload["current_version_level"]
-    runs = [s for s in payload["run_summaries"] if s["version_level"] == cur_version and not s["is_trial"]]
+    runs = [s for s in payload["run_summaries"] if s["version_level"] == cur_version]
     durations = [s["totals"]["total_duration_s"] for s in runs]
     plateau = len(durations) >= 2 and abs(durations[-1] - durations[-2]) / max(durations[-2], 1e-6) < PLATEAU_REL_CHANGE
     level = (max(allowed) if plateau else min(allowed)) if direction == "compress" else max(allowed)

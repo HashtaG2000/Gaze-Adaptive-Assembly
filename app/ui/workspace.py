@@ -1,10 +1,11 @@
 """Workspace: the experimenter's window (separate, dark; never shown to the participant).
 
-    Header   live chips (tracker, state, participant, run, camera checks) + Drift check, Export, End
+    Header   live chips (state, participant, run, camera checks to review)
     Sidebar  Live | Recordings | Enrichments | Visualizations | Downloads
 
-    Live            pre-flight + Start session, mirror, camera check, observer, feedback, calibration
-    Recordings      every stored session with details -> open in Visualizations
+    Live            session (pre-flight + Start, tracker, End session), live verification (mirror,
+                    camera check, observer), participant feedback
+    Recordings      every stored session with details -> open in Visualizations, export, delete
     Enrichments     instruction sets, media library, reference images, LLM rules
     Visualizations  all analysis for the live session or a recording
     Downloads       every file the app produced (sessions, exports, AOI layout, configuration)
@@ -33,7 +34,6 @@ from app.ui.live_page import LivePage
 from app.ui.recordings_page import RecordingsPage
 from app.ui.style import C, cockpit_stylesheet
 from app.ui.visualizations_page import VisualizationsPage
-from app.ui.workspace_widgets import btn, export_dir
 
 STATUS_MS = 500
 PAGES = (("live", "live"), ("recordings", "sessions"), ("enrichments", "author"), ("visualizations", "chart"),
@@ -63,34 +63,26 @@ class Workspace(QMainWindow):
         titles.setSpacing(0)
         titles.addWidget(t1)
         titles.addWidget(t2)
-        self.tracker_chip = Chip(t("cockpit.tracker_idle"), "neutral", ["dot"], dark=True)
         self.state_chip = Chip("", "neutral", ["live"], dark=True)
         self.pid_chip = Chip("", "blue", ["user"], dark=True)
         self.run_chip = Chip("", "purple", ["repetition"], dark=True)
         self.check_chip = Chip("", "amber", ["camera"], dark=True)
-        self.drift_btn = btn(t("cockpit.drift_check"), "bullseye", "warn")
-        self.export_btn = btn(t("cockpit.export"), "export")
-        self.end_btn = btn(t("cockpit.end_session"), "power", "danger")
-        self.drift_btn.clicked.connect(self._drift)
-        self.export_btn.clicked.connect(self._export)
-        self.end_btn.clicked.connect(self._end)
         header = QHBoxLayout()
         header.addWidget(tile)
         header.addSpacing(10)
         header.addLayout(titles, 1)
-        for w in (self.tracker_chip, self.state_chip, self.pid_chip, self.run_chip, self.check_chip):
-            header.addWidget(w)
-        header.addSpacing(10)
-        for w in (self.drift_btn, self.export_btn, self.end_btn):
+        for w in (self.state_chip, self.pid_chip, self.run_chip, self.check_chip):
             header.addWidget(w)
 
         # --- pages ----------------------------------------------------------------------------
         self.live = LivePage(cfg, config_box)
-        self.recordings = RecordingsPage(cfg.resolve(cfg.paths.sessions))
+        self.live.end_requested.connect(self._end)
+        self.recordings = RecordingsPage(cfg.resolve(cfg.paths.sessions), cfg.resolve(cfg.paths.exports))
         self.enrichments = EnrichmentsPage(repo, self.camera_for_references)
         self.visualizations = VisualizationsPage(cfg.resolve(cfg.paths.media))
         self.downloads = DownloadsPage(cfg)
         self.recordings.open_requested.connect(self.open_recording)
+        self.recordings.deleted.connect(self._recording_deleted)
         self.visualizations.tabs.review_requested.connect(self._review)
         self.pages = {"live": self.live, "recordings": self.recordings, "enrichments": self.enrichments,
                       "visualizations": self.visualizations, "downloads": self.downloads}
@@ -152,6 +144,10 @@ class Workspace(QMainWindow):
         if self.visualizations.open_archive(Path(folder)):
             self.show_page("visualizations")
 
+    def _recording_deleted(self, folder: Path) -> None:
+        self.visualizations.forget_archive(Path(folder))
+        self.downloads.refresh()
+
     def camera_for_references(self) -> Optional[CameraSource]:
         """The running session's camera, else the pre-flight preview camera."""
         c = self.ctl
@@ -176,9 +172,11 @@ class Workspace(QMainWindow):
             (c.version_added, self._live_tab(tabs.add_version)),
             (c.verification_added, self._live_tab(tabs.add_verification)),
             (c.verification_updated, self._live_tab(tabs.add_verification)),
+            (c.advice_added, self._live_tab(lambda _rec: tabs.refresh_analytics())),
         ]
         for sig, slot in self._connections:
             sig.connect(slot)
+        self.recordings.set_live(c.logger.dir if c.logger else None)   # attached after the start
         self.visualizations.set_live(c)
         self.show_page("live")
         self._refresh_status()
@@ -200,8 +198,8 @@ class Workspace(QMainWindow):
             self.recordings.set_live(self.ctl.logger.dir if self.ctl.logger else None)
         self._refresh_status()
 
-    def _on_state(self, state: str) -> None:
-        self.live.on_state(state)
+    def _on_state(self, _state: str) -> None:
+        self.live.update_mirror_state()
         self._refresh_status()
 
     def _on_ended(self) -> None:
@@ -213,19 +211,6 @@ class Workspace(QMainWindow):
         self._refresh_status()
 
     # --- actions ----------------------------------------------------------------------------
-    def _drift(self) -> None:
-        if self.ctl is None:
-            return
-        self.ctl.request_drift_check()
-        if self.ctl.drift_requested:
-            self.live.status.setText(t("cockpit.drift_queued"))
-
-    def _export(self) -> None:
-        if self.ctl is None or self.ctl.logger is None:
-            return
-        self.ctl.logger.flush()
-        export_dir(self.ctl.logger.dir, self)
-
     def _end(self) -> None:
         if self.ctl is None or self.ctl.state == State.ENDED:
             return
@@ -243,24 +228,12 @@ class Workspace(QMainWindow):
 
     def _refresh_status(self) -> None:
         c = self.ctl
-        live = c is not None and c.state != State.ENDED
         self.live.refresh()
-        self.drift_btn.setEnabled(bool(live and c.choice is not None and c.state not in (
-            State.CALIBRATION, State.SURVEY, State.COMPLETE)))
-        self.end_btn.setEnabled(bool(live))
-        self.export_btn.setEnabled(c is not None and c.logger is not None)
         if c is None:
             for chip in (self.state_chip, self.pid_chip, self.run_chip, self.check_chip):
                 self._chip(chip, "")
-            self._chip(self.tracker_chip, t("cockpit.tracker_idle"), "neutral")
             return
         self._chip(self.state_chip, c.state.value, "bad" if c.state == State.ENDED else "blue")
-        if c.source is not None and live:
-            st = c.source.status()
-            self._chip(self.tracker_chip, t("cockpit.tracker_rate", rate=f"{st.rate_hz:.0f}") if st.receiving
-                       else t("cockpit.tracker_none"), "ok" if st.receiving else "bad")
-        else:
-            self._chip(self.tracker_chip, t("cockpit.tracker_stopped"), "neutral")
         review = len(c.review_queue)
         self._chip(self.check_chip, t("workspace.chip_review", n=review) if review else "", "amber")
         if c.choice is None:
@@ -271,15 +244,14 @@ class Workspace(QMainWindow):
         self._chip(self.pid_chip, c.choice.participant_id)
         self._chip(self.run_chip, c.run_label if c.run else "")
         cur = c.current_set
-        if self.live.status.text() != t("cockpit.drift_queued") or not c.drift_requested:
-            parts = [c.choice.condition, f"gaze {c.choice.gaze_source_name}", f"LLM {c.choice.llm_client}",
-                     f"camera {c.camera.name}", f"checker {getattr(c.checker, 'name', 'off')}"]
-            if cur is not None:
-                parts.append(f"v{cur.version_level} · merge {cur.settings.merge_level} · "
-                             f"hidden: {', '.join(cur.settings.hidden_elements) or '–'}")
-            if c.logger is not None:
-                parts.append(str(c.logger.dir))
-            self.live.status.setText("  ·  ".join(parts))
+        parts = [c.choice.condition, f"gaze {c.choice.gaze_source_name}", f"LLM {c.choice.llm_client}",
+                 f"camera {c.camera.name}", f"checker {getattr(c.checker, 'name', 'off')}"]
+        if cur is not None:
+            parts.append(f"v{cur.version_level} · merge {cur.settings.merge_level} · "
+                         f"hidden: {', '.join(cur.settings.hidden_elements) or '–'}")
+        if c.logger is not None:
+            parts.append(str(c.logger.dir))
+        self.live.status.setText("  ·  ".join(parts))
 
     def closeEvent(self, event) -> None:
         if self.ctl is not None and self.ctl.state != State.ENDED:

@@ -1,19 +1,21 @@
 """Workspace -> Live: everything the experimenter needs while a participant works.
 
-    pre-flight     settings + hardware telemetry + Start session (collapses while a session runs)
-    mirror         schematic of the participant screen: AOIs, current step, live point of regard
-    camera check   reference image | board photo of the latest (or selected) step, the model's
-                   verdict with confidence, Correct / Error to confirm or correct it, review queue
-    observer       live Correct / Error per step (Ctrl+1 / Ctrl+2), streak
-    feedback       the participant's latest layout answers
-    calibration    eye-tracker check result: Accept & start / Repeat / Skip
+    session            pre-flight settings + hardware telemetry + Start session (collapses while a
+                       session runs), the live tracker status and End session
+    live verification  one container for one job - is the participant doing the step right?
+                         mirror        schematic of the participant screen: AOIs, step, live POR
+                         camera check  reference image | board photo, verdict + confidence,
+                                       Correct / Error to confirm or correct it, review queue
+                         observer      live Correct / Error per step (Ctrl+1 / Ctrl+2), streak
+    feedback           the participant's latest layout answers
+
+The eye tracker is calibrated in Gazepoint Control before the session; there is no check here.
 """
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox, QGridLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QVBoxLayout, QWidget,
 )
@@ -21,15 +23,25 @@ from PySide6.QtWidgets import (
 from app.config import AppConfig
 from app.i18n import section, t
 from app.loop.controller import SessionController, State
-from app.models import CalibrationRecord, StepEvent, VerificationRecord
-from app.ui.icons import icon
+from app.models import StepEvent, VerificationRecord
+from app.ui.icons import Chip, icon
 from app.ui.mirror import StimulusMirror
 from app.ui.session_tabs import describe_check, verdict_colour
 from app.ui.style import C
 from app.ui.workspace_widgets import ImagePair, btn, card, plain, section_label, value_tile
 
 
+def _panel() -> QWidget:
+    """Framed area inside a card (keeps the parts of one container apart)."""
+    w = QWidget()
+    w.setObjectName("panel")
+    w.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+    return w
+
+
 class LivePage(QWidget):
+    end_requested = Signal()
+
     def __init__(self, cfg: AppConfig, config_box: Optional[QWidget] = None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.cfg = cfg
@@ -40,39 +52,63 @@ class LivePage(QWidget):
         self._shown_check: Optional[int] = None
         self._follow_latest = True
 
-        self.status = plain(t("cockpit.no_session"), "muted")
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)
-        if config_box is not None:
-            lay.addWidget(config_box)
-        lay.addWidget(self.status)
-        grid = QHBoxLayout()
-        grid.setSpacing(10)
-        left = QVBoxLayout()
-        left.setSpacing(10)
-        left.addWidget(self._build_mirror(), 5)
-        left.addWidget(self._build_camera(), 6)
-        right = QVBoxLayout()
-        right.setSpacing(10)
-        right.addWidget(self._build_observer())
-        right.addWidget(self._build_feedback())
-        right.addWidget(self._build_calibration())
-        right.addStretch(1)
-        grid.addLayout(left, 3)
-        grid.addLayout(right, 2)
-        lay.addLayout(grid, 1)
+        lay.addWidget(self._build_session())
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        row.addWidget(self._build_verification(), 4)
+        side = QVBoxLayout()
+        side.addWidget(self._build_feedback())
+        side.addStretch(1)
+        row.addLayout(side, 1)
+        lay.addLayout(row, 1)
 
-    # --- cards ---------------------------------------------------------------------------------
+    # --- containers ------------------------------------------------------------------------------
+    def _build_session(self) -> QWidget:
+        """Pre-flight (before the session) and the running session's tracker status + End session."""
+        self.status = plain(t("cockpit.no_session"), "muted")
+        self.tracker_chip = Chip(t("cockpit.tracker_idle"), "neutral", ["dot"], dark=True)
+        self.end_btn = btn(t("cockpit.end_session"), "power", "danger")
+        self.end_btn.clicked.connect(self.end_requested.emit)
+        w = card()
+        sl = QVBoxLayout(w)
+        sl.setContentsMargins(14, 10, 14, 10)
+        sl.setSpacing(8)
+        if self.config_box is not None:
+            sl.addWidget(self.config_box)
+        bar = QHBoxLayout()
+        bar.addWidget(self.tracker_chip)
+        bar.addSpacing(8)
+        bar.addWidget(self.status, 1)
+        bar.addWidget(self.end_btn)
+        sl.addLayout(bar)
+        return w
+
+    def _build_verification(self) -> QWidget:
+        w = card()
+        vl = QVBoxLayout(w)
+        vl.setContentsMargins(14, 10, 14, 12)
+        vl.setSpacing(8)
+        vl.addWidget(section_label(t("workspace.live_verification")))
+        top = QHBoxLayout()
+        top.setSpacing(10)
+        top.addWidget(self._build_mirror(), 4)
+        top.addWidget(self._build_camera(), 5)
+        vl.addLayout(top, 1)
+        vl.addWidget(self._build_observer())
+        return w
+
     def _build_mirror(self) -> QWidget:
         self.mirror = StimulusMirror(self.cfg)
         self.mirror_page = plain("", "muted", wrap=False)
         self.por_label = plain("", "mono", wrap=False)
         self.overlay_check = QCheckBox(t("cockpit.overlay"))
         self.overlay_check.toggled.connect(self._toggle_overlay)
-        w = card()
+        w = _panel()
         ml = QVBoxLayout(w)
-        ml.setContentsMargins(14, 10, 14, 10)
+        ml.setContentsMargins(10, 8, 10, 8)
         head = QHBoxLayout()
         head.addWidget(section_label(t("cockpit.mirror")))
         head.addStretch(1)
@@ -98,9 +134,9 @@ class LivePage(QWidget):
         self.queue.setMaximumHeight(96)
         self.queue.itemClicked.connect(lambda it: self.show_check(it.data(Qt.ItemDataRole.UserRole), follow=False))
         self.camera_state = plain("", "muted", wrap=False)
-        w = card()
+        w = _panel()
         lay = QVBoxLayout(w)
-        lay.setContentsMargins(14, 10, 14, 10)
+        lay.setContentsMargins(10, 8, 10, 8)
         head = QHBoxLayout()
         head.addWidget(section_label(t("workspace.camera_check")))
         head.addStretch(1)
@@ -124,19 +160,19 @@ class LivePage(QWidget):
         self.btn_error = btn(t("cockpit.error") + "  (Ctrl+2)", "close", "danger")
         self.btn_correct.clicked.connect(lambda: self.observe("correct"))
         self.btn_error.clicked.connect(lambda: self.observe("error"))
-        w = card()
-        ol = QVBoxLayout(w)
-        ol.setContentsMargins(14, 10, 14, 12)
-        ol.addWidget(section_label(t("cockpit.observer")))
-        ol.addWidget(self.obs_label)
-        brow = QHBoxLayout()
-        brow.addWidget(self.btn_correct)
-        brow.addWidget(self.btn_error)
-        ol.addLayout(brow)
-        crow = QHBoxLayout()
-        crow.addWidget(self.obs_counts, 1)
-        crow.addWidget(self.streak_label)
-        ol.addLayout(crow)
+        w = _panel()
+        ol = QHBoxLayout(w)
+        ol.setContentsMargins(10, 8, 10, 8)
+        ol.setSpacing(12)
+        text = QVBoxLayout()
+        text.setSpacing(2)
+        text.addWidget(section_label(t("cockpit.observer")))
+        text.addWidget(self.obs_label)
+        ol.addLayout(text, 1)
+        ol.addWidget(self.obs_counts)
+        ol.addWidget(self.streak_label)
+        ol.addWidget(self.btn_correct)
+        ol.addWidget(self.btn_error)
         return w
 
     def _build_feedback(self) -> QWidget:
@@ -150,27 +186,8 @@ class LivePage(QWidget):
         for i, key in enumerate(("fb_difficulty", "fb_compact", "fb_removed", "fb_shown", "fb_status")):
             tile, val = value_tile(t(f"cockpit.{key}"))
             self.fb_values[key] = val
-            grid.addWidget(tile, i // 2, i % 2, 1, 2 if key == "fb_status" else 1)
+            grid.addWidget(tile, i, 0)
         fl.addLayout(grid)
-        return w
-
-    def _build_calibration(self) -> QWidget:
-        self.cal_label = plain(t("cockpit.calib_none"))
-        self.btn_accept = btn(t("cockpit.accept_start"), "check", "ok")
-        self.btn_repeat = btn(t("cockpit.repeat_check"), "refresh", "warn")
-        self.btn_skip = btn(t("cockpit.skip_check"), "next")
-        self.btn_accept.clicked.connect(lambda: self._calibration("accepted"))
-        self.btn_repeat.clicked.connect(lambda: self._calibration("repeated"))
-        self.btn_skip.clicked.connect(lambda: self._calibration("skipped"))
-        w = card()
-        cl = QVBoxLayout(w)
-        cl.setContentsMargins(14, 10, 14, 12)
-        cl.addWidget(section_label(t("cockpit.calib_gate")))
-        cl.addWidget(self.cal_label)
-        row = QHBoxLayout()
-        for b in (self.btn_accept, self.btn_repeat, self.btn_skip):
-            row.addWidget(b)
-        cl.addLayout(row)
         return w
 
     # --- session ----------------------------------------------------------------------------
@@ -186,22 +203,16 @@ class LivePage(QWidget):
         self.check_info.setText(t("workspace.camera_idle"))
         self.on_feedback({})
         self.on_streak(c.streak)
-        self.cal_label.setText(t("cockpit.calib_none"))
         c.window.set_overlay_visible(self.overlay_check.isChecked())
         conns = [
-            (c.observation_added, self.on_observation), (c.calibration_added, self.on_calibration),
-            (c.feedback_updated, self.on_feedback), (c.streak_changed, self.on_streak),
-            (c.window.page_changed, self.on_page), (c.player.step_event, self.on_step),
-            (c.verification_added, self.on_verification), (c.verification_updated, self.on_verification),
+            (c.observation_added, self.on_observation), (c.feedback_updated, self.on_feedback),
+            (c.streak_changed, self.on_streak), (c.window.page_changed, self.on_page),
+            (c.player.step_event, self.on_step), (c.verification_added, self.on_verification),
+            (c.verification_updated, self.on_verification),
         ]
         if c.source is not None:
             conns.append((c.source.sample, self.mirror.on_sample))
         return conns
-
-    def on_state(self, state: str) -> None:
-        if state == State.CALIBRATION.value:
-            self.cal_label.setText(t("cockpit.calib_running"))
-        self.update_mirror_state()
 
     def on_page(self, page: str) -> None:
         self.mirror_page.setText(t("cockpit.mirror_page", page=section("cockpit.page_names").get(page, page)))
@@ -217,7 +228,7 @@ class LivePage(QWidget):
         if c is None:
             return
         page = c.window.page_name
-        active = c.state in (State.PLAYING, State.TRIAL) and c.player.is_active
+        active = c.state == State.PLAYING and c.player.is_active
         iset = c.current_set
         text = ""
         if active and iset is not None and 0 <= c.player.current < iset.n_steps:
@@ -251,15 +262,6 @@ class LivePage(QWidget):
         self.fb_values["fb_removed"].setText(", ".join(fb.get("hide") or []) or "–")
         self.fb_values["fb_shown"].setText(", ".join(fb.get("show") or []) or "–")
         self.fb_values["fb_status"].setText(str(fb.get("status") or "–"))
-
-    def on_calibration(self, rec: CalibrationRecord) -> None:
-        if rec.mean_error_deg is None:
-            self.cal_label.setText(t("calibration.result_no_data"))
-            return
-        status = t("calibration.result_pass" if rec.passed else "calibration.result_fail",
-                   err=f"{rec.mean_error_deg:.2f}", limit=f"{self.cfg.calibration.max_error_deg:.1f}")
-        self.cal_label.setText(t("cockpit.calib_result", err=f"{rec.mean_error_deg:.2f}",
-                                 max=f"{rec.max_error_deg or 0:.2f}", status=status))
 
     # --- camera check -------------------------------------------------------------------------
     def on_verification(self, rec: VerificationRecord) -> None:
@@ -309,28 +311,34 @@ class LivePage(QWidget):
         if self.ctl is not None:
             self.ctl.observe(verdict)
 
-    def _calibration(self, decision: str) -> None:
-        if self.ctl is not None:
-            self.ctl.calibration_decision(decision)
-            self.refresh()
-
     def _toggle_overlay(self, on: bool) -> None:
         if self.ctl is not None:
             self.ctl.window.set_overlay_visible(on)
 
+    @staticmethod
+    def _chip(chip: Chip, text: str, kind: str) -> None:
+        chip.setText(text)
+        if chip.kind != kind:
+            chip.set_kind(kind)
+
     def refresh(self) -> None:
-        """Periodic update (button states, POR, camera status)."""
+        """Periodic update (button states, tracker, POR, camera status)."""
         c = self.ctl
         live = c is not None and c.state != State.ENDED
-        in_run = live and c.state in (State.PLAYING, State.TRIAL) and c.player.is_active
-        in_cal = live and c.state == State.CALIBRATION
+        in_run = live and c.state == State.PLAYING and c.player.is_active
         self.btn_correct.setEnabled(bool(in_run))
         self.btn_error.setEnabled(bool(in_run))
-        self.btn_accept.setEnabled(bool(in_cal and c.pending_calibration is not None))
-        self.btn_repeat.setEnabled(bool(in_cal and c.pending_calibration is not None))
-        self.btn_skip.setEnabled(bool(in_cal))
+        self.end_btn.setEnabled(bool(live))
+        self.end_btn.setVisible(bool(live))
+        self.tracker_chip.setVisible(c is not None)
         if self.config_box is not None:
             self.config_box.setVisible(not live)       # pre-flight collapses while a session runs
+        if c is not None and live and c.source is not None:
+            st = c.source.status()
+            self._chip(self.tracker_chip, t("cockpit.tracker_rate", rate=f"{st.rate_hz:.0f}") if st.receiving
+                       else t("cockpit.tracker_none"), "ok" if st.receiving else "bad")
+        elif c is not None:
+            self._chip(self.tracker_chip, t("cockpit.tracker_stopped"), "neutral")
         por = self.mirror.por
         self.por_label.setText(t("cockpit.por", x=f"{por[0]:.3f}", y=f"{por[1]:.3f}") + "   " +
                                t("cockpit.aoi", aoi=self.mirror.aoi) if por else t("cockpit.aoi", aoi=self.mirror.aoi))

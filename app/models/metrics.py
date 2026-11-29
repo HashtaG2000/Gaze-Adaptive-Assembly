@@ -1,14 +1,13 @@
 """Preprocessing outputs: per-step metrics and per-run summaries.
 
-Numbering: every run has a unique `run` number (1, 2, 3, ...). Regular runs also carry the
-participant-facing `repetition` number; trial runs (first run with a newly generated version)
-have `repetition = None` and `is_trial = True`, so trials never shift the repetition count.
+Numbering: every run has a `run` number (1, 2, 3, ...) and the participant-facing `repetition`
+number. Every run is a regular repetition, so both are equal.
 """
 from __future__ import annotations
 
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.instruction import InstructionSettings
 
@@ -49,22 +48,13 @@ class RunSummary(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     run: int = Field(ge=1)
-    repetition: Optional[int] = Field(default=None, ge=1)   # None for trial runs
-    is_trial: bool = False
+    repetition: int = Field(ge=1)
     instruction_set_id: str
     version_level: int = Field(ge=0)
     settings: InstructionSettings
     steps: list[StepMetrics]
     totals: RunTotals
 
-    @model_validator(mode="after")
-    def _numbering(self) -> "RunSummary":
-        if self.is_trial and self.repetition is not None:
-            raise ValueError("a trial run has no repetition number")
-        if not self.is_trial and self.repetition is None:
-            raise ValueError("a regular run needs a repetition number")
-        return self
-
     @property
     def label(self) -> str:
-        return f"trial (run {self.run})" if self.is_trial else f"repetition {self.repetition}"
+        return f"repetition {self.repetition}"

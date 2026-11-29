@@ -1,14 +1,15 @@
-"""Export all data of one session as CSV + JSON (cockpit "Export package").
+"""Export all data of one session as CSV + JSON (Workspace -> Recordings -> "Export package").
 
 Reads the session folder (so it also works for archived sessions):
     export_<timestamp>/
         step_metrics.csv   one row per run x step (dwell % flattened to dwell_<aoi>)
-        runs.csv           one row per run (run, repetition, trial flag, totals, version, settings)
+        runs.csv           one row per run (run, repetition, totals, version, settings)
         gaze.csv           every gaze sample
         events.csv         step events and state transitions
         decisions.csv      participant decisions
         observations.csv   observer verification per step
-        calibration.csv    eye-tracker checks
+        verifications.csv  camera checks (final state of each check)
+        advice.csv         shadow advice per repetition (rule engine and LLM)
         llm_calls.csv      LLM calls (prompt / raw response included)
         session_data.json  everything above except gaze, plus session meta, survey and all versions
 """
@@ -55,8 +56,7 @@ def _read_optional_json(path: Path) -> Any:
 def flatten_runs(summaries: list[dict[str, Any]]) -> tuple[pd.DataFrame, pd.DataFrame]:
     step_rows, run_rows = [], []
     for s in summaries:
-        base = {"run": s.get("run"), "repetition": s.get("repetition"), "is_trial": s.get("is_trial", False),
-                "version_level": s.get("version_level"), "merge_level": s.get("settings", {}).get("merge_level"),
+        base = {"run": s.get("run"), "repetition": s.get("repetition"), "version_level": s.get("version_level"), "merge_level": s.get("settings", {}).get("merge_level"),
                 "hidden_elements": "|".join(s.get("settings", {}).get("hidden_elements", []))}
         run_rows.append({**base, **s.get("totals", {}), "n_steps": len(s.get("steps", []))})
         for st in s.get("steps", []):
@@ -83,7 +83,7 @@ def export_session(session_dir: Path, out_root: Optional[Path] = None) -> Path:
         summaries = []
     survey = _read_optional_json(session_dir / "survey.json")
     tables = {name: read_jsonl(session_dir / f"{name}.jsonl")
-              for name in ("events", "decisions", "observations", "calibration", "llm_calls", "verifications")}
+              for name in ("events", "decisions", "observations", "llm_calls", "verifications", "advice")}
     # a reviewed camera check is logged twice; the export keeps its final state
     tables["verifications"] = list({r.get("id"): r for r in tables["verifications"]}.values())
     versions = [v for v in (_read_optional_json(p) for p in sorted((session_dir / "versions").glob("*.json")))

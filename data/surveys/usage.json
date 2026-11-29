@@ -1,0 +1,12 @@
+{
+  "id": "usage",
+  "kind": "usage",
+  "title": "Which content did you use?",
+  "intro": "For each kind of content, tick every repetition in which you remember using it. Leave the boxes empty if you did not use it.",
+  "items_per_page": 3,
+  "items": [
+    {"id": "usage_text", "text": "Instruction text"},
+    {"id": "usage_image", "text": "Images"},
+    {"id": "usage_video", "text": "Video"}
+  ]
+}
