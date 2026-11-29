@@ -27,11 +27,18 @@ Windows 10/11, 64-bit. The GP3 eye tracker needs Gazepoint Control (Windows). Fo
 (`.github/workflows/release.yml`: tests → PyInstaller → the app's own `--check` → zip):
 
 ```powershell
-git tag v2.1.0
-git push origin v2.1.0
+git tag v2.3
+git push origin v2.3
 ```
 
 Participant data (`sessions/`, `logs/`, `exports/`) is excluded by `.gitignore` and must never be committed.
+
+### Versions
+
+| Tag | What changed |
+|---|---|
+| `v2.2` | No calibration screen and no trial run: a requested change is applied right away with a change notice. Shadow advice (rule engine vs. LLM, logged only). NASA-TLX and usage questionnaires. Study export. Tools for the earlier study and for LLM dry runs. Local LLM **qwen3.5:9b** via Ollama for both the layout calls and the step checker (see §1). |
+| `v2.1.0` | First release: participant window, Workspace, GP3 client, camera check, gamification. |
 
 ## 1. Setup from source (Windows)
 
@@ -52,15 +59,39 @@ Both are chosen in Workspace → Live → pre-flight.
 | Option | Needs | Notes |
 |---|---|---|
 | `mock` | nothing | Deterministic stand-in for tests. For layouts it follows fixed rules. For photos it compares pixels (an 8×8 block comparison) and does not understand the assembly. |
-| `ollama` | [Ollama](https://ollama.com) running locally | No API key, and the data stays on the lab PC. Layout model: `llm.ollama.model`, e.g. `ollama pull qwen2.5:7b`. Vision model: `verification.ollama_model`; see the list below. |
+| `ollama` | [Ollama](https://ollama.com) running locally | No API key, and the data stays on the lab PC. Default for both calls: **`qwen3.5:9b`** (`llm.ollama.model` and `verification.ollama_model`). See *Local LLM with Ollama* below. |
 | `gemini` | environment variable `GEMINI_API_KEY` | Set it with `setx GEMINI_API_KEY "<key>"`, then open a new terminal. The key is read only from the environment. The free tier of Google AI Studio has rate limits, and free-tier inputs may be used by Google, so check this against your ethics approval. |
 
-**Free vision models for the step checker:**
-- **Gemini 2.5 Flash** (`verification.gemini_model`): the most accurate of these.
-- **Ollama, local:**
-  - `qwen2.5vl:7b` is the strongest local option and needs about 8 GB of GPU memory. Use `qwen2.5vl:3b` on weaker PCs.
-  - `gemma3:4b` and `gemma3:12b`.
-  - `llama3.2-vision`.
+### Local LLM with Ollama (qwen3.5:9b)
+
+1. Install or update [Ollama](https://ollama.com/download). Qwen 3.5 needs a newer Ollama than 0.21; it was tested with 0.40.
+2. `ollama pull qwen3.5:9b` (about 6.6 GB).
+3. Keep Ollama running (the Ollama app in the system tray, or `ollama serve`).
+4. In the pre-flight choose `ollama` for the LLM and for the step checker.
+5. Check it on a recording: `.venv\Scripts\python -m tools.llm_dryrun --latest --llm ollama --call both` (see §6c).
+
+Settings in `config.yaml` → `llm.ollama`:
+
+| Setting | Value | Why |
+|---|---|---|
+| `num_ctx` | `16384` | Context window. The model's default (64k) needs 8.7 GB and does not fit an 8 GB GPU; calls then run partly on the CPU and time out. With 16k the calls take 3-19 s. Use `null` for the model default on a bigger GPU. |
+| `think` | `false` | Qwen 3.5 is a thinking model; without this, answers are slower and often not clean JSON. |
+| `timeout_s` | `300` | Safety margin for the first call, which loads the model. |
+
+Tested on an RTX 4060 Laptop GPU (8 GB) with `qwen3.5:9b`:
+
+| Call | Result | Time per call |
+|---|---|---|
+| Advice | all answers valid | 3-18 s (first call includes loading) |
+| Analysis | all answers valid | 10-15 s |
+| Generation, merge level 1 and 2 | valid on the first attempt | about 18 s |
+| Step checker | 12 of 12 right on the sample set's reference images | 2-3 s |
+
+The step checker has not been tested on real webcam photos yet (see §11).
+
+**Other vision models for the step checker:**
+- **Gemini 2.5 Flash** (`verification.gemini_model`).
+- **Ollama, local:** `qwen2.5vl:7b` (about 8 GB GPU memory), `qwen2.5vl:3b` on weaker PCs, `gemma3:4b`, `gemma3:12b`, `llama3.2-vision`.
 
 The Workspace shows how often the model agreed with the observer (see §5), so you can compare models on real data.
 
@@ -131,6 +162,8 @@ All values are in `config.yaml` → `gamification`.
 6. **Priority:** an observer review beats the live observer button, which beats an automatic camera verdict. Each step ends up with exactly one final verdict.
 7. Every check is logged. A review is written again with `reviewed` set, so you can report the model's accuracy against the observer.
 
+**Pick-only steps** do not change the board: the brick is in the participant's hand. The prompt tells the checker to compare the board with the reference and not to look for the picked brick (without this rule qwen3.5 marked 3 of 4 pick steps as errors).
+
 Reference images are made in **Enrichments → Reference images**: take a photo per step with the study camera in its study position, or import one. A combined step uses the reference of its last base step. `python -m tools.make_placeholders` creates drawn placeholder references for the sample set.
 
 ## 6. Testing without hardware
@@ -181,7 +214,7 @@ Both are **logged only** (`advice.jsonl`, LLM prompt and raw answer in `llm_call
 For every repetition of a recording it sends the advice call (and the layout-analysis call where the participant asked for a change) and prints validity, decision, reason and response time; the report goes to `exports/llm_dryrun_<stamp>.json`.
 
 - **Gemini:** create a key in Google AI Studio, `setx GEMINI_API_KEY "<key>"`, open a new terminal, check with `--check`.
-- **Ollama:** update Ollama (Qwen 3.5 needs a newer version than 0.21), `ollama pull qwen3.5:9b`, set `llm.ollama.model` and `verification.ollama_model` to it. For thinking models set `llm.ollama.think: false` if answers are slow or not valid JSON.
+- **Ollama:** see *Local LLM with Ollama* in §1. In the analysis call the model can only choose a merge level that the participant's request allows (the JSON schema lists only those levels); without this, qwen3.5 answered "no change" to every "shorter" request.
 - Only step times, gaze shares, errors and the layout request are sent - never the participant ID or questionnaire answers.
 
 ## 6d. Study export (for the analysis)
@@ -256,9 +289,10 @@ The script runs the tests first. It then builds `dist\GazeAdaptiveStudy\GazeAdap
 
 - **TODO-VERIFY (live GP3):** the Open Gaze API names in `config.yaml` were checked against the *Open Gaze API Ver. 2.0* PDF, but not yet against a real GP3.
 - **Camera position:** mount the USB camera so it sees the whole board from above. Take the reference images from exactly that position, and check the photos in Live during a pilot run.
-- **Step checker:** run a pilot with the chosen vision model. Review its checks and look at the agreement shown in Visualizations → Camera checks. Adjust `verification.threshold` if needed.
+- **Step checker:** `qwen3.5:9b` was only tested on rendered reference images. Take a few real photos with the study camera (with hands, glare, slightly off angles) and run a pilot. Review its checks and look at the agreement shown in Visualizations → Camera checks. Adjust `verification.threshold` if needed.
 - **Eye tracker:** calibrate in Gazepoint Control before every participant and select the participant's monitor there.
-- **Rules and prompts:** `analysis_rules.json` is marked **DRAFT**.
+- **Rules and prompts:** `analysis_rules.json` and `rule_engine.json` are marked **DRAFT**.
+- **Ollama session:** click through one full session with `ollama` for the LLM and the step checker. Each call was tested on its own, not yet in a full session in the UI.
 - **Monitor:** set `screen.monitor_index` to the tracked monitor.
 
 ## Project structure
