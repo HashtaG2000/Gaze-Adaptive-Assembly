@@ -7,8 +7,9 @@ Order of the checks (first match wins):
     3. errors           errors_last_run > max_errors_last_run
     4. hide content     gaze only: a visible content element below its share threshold for
                         low_runs_needed repetitions in a row (hide_priority order), never the last one
-    5. merge            time stable for stable_runs_needed repetitions in a row (+ extra repetitions
-                        for participants far above the MTM reference), merge level below max
+    5. merge            time stable for stable_runs_needed repetitions in a row (+ at most
+                        complexity.max_extra_runs extra for participants far above the MTM reference),
+                        merge level below max
     6. otherwise        no adaptation
 """
 from __future__ import annotations
@@ -25,12 +26,15 @@ from app.models.advice import AdviceResult
 
 
 class ComplexityConfig(BaseModel):
-    """Far above the MTM reference = the task is more complex for this person = wait longer."""
+    """Far above the MTM reference = the task is more complex for this person = wait longer.
+    Capped, so a slow participant still gets adapted (MTM times are much faster than first-time
+    assemblers; without a cap a participant at 4x MTM would need 8 stable repetitions)."""
     model_config = ConfigDict(extra="forbid")
 
-    ratio_ok: float = Field(default=1.5, gt=0)          # MTM ratio up to this needs no extra repetitions
-    ratio_step: float = Field(default=0.5, gt=0)        # every further step of this size ...
+    ratio_ok: float = Field(default=3.0, gt=0)          # MTM ratio up to this needs no extra repetitions
+    ratio_step: float = Field(default=1.0, gt=0)        # every further step of this size ...
     extra_runs_per_step: int = Field(default=1, ge=0)   # ... adds this many stable repetitions
+    max_extra_runs: int = Field(default=1, ge=0)        # ... but never more than this in total
 
 
 class RuleConfig(BaseModel):
@@ -80,7 +84,8 @@ def needed_stable_runs(features: dict[str, Any], cfg: RuleConfig) -> int:
     ratio = features.get("mtm_ratio_last_run")
     extra = 0
     if ratio is not None and ratio > cfg.complexity.ratio_ok:
-        extra = math.ceil((ratio - cfg.complexity.ratio_ok) / cfg.complexity.ratio_step) * cfg.complexity.extra_runs_per_step
+        c = cfg.complexity
+        extra = min(c.max_extra_runs, math.ceil((ratio - c.ratio_ok) / c.ratio_step) * c.extra_runs_per_step)
     return cfg.stable_runs_needed + extra
 
 

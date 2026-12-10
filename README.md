@@ -37,6 +37,7 @@ Participant data (`sessions/`, `logs/`, `exports/`) is excluded by `.gitignore` 
 
 | Tag | What changed |
 |---|---|
+| `v2.2.2` | Rule engine: the extra stable repetitions for slow participants are capped (2 normally, 3 if slower than 3× the MTM time), so the rules group is adapted with realistic times. Shadow LLM answers that arrive after the session ended are still logged. |
 | `v2.2.1` | **Decider switch** for the rule-based vs. LLM-based study (participant / rules / llm, automatic one-level-up changes on a fixed ladder, §6a). Fixes: USB buzzer works after clicks in the Workspace, reviews after the session are saved, tracker loss no longer counts as 0 % gaze share, closing during an LLM call keeps its answer, cooldown = 2 repetitions. Gemini removed from the menus. |
 | `v2.2` | No calibration screen and no trial run: a requested change is applied right away with a change notice. Shadow advice (rule engine vs. LLM, logged only). NASA-TLX and usage questionnaires. Study export. Tools for the earlier study and for LLM dry runs. Local LLM **qwen3.5:9b** via Ollama for both the layout calls and the step checker (see §1). |
 | `v2.1.0` | First release: participant window, Workspace, GP3 client, camera check, gamification. |
@@ -171,7 +172,7 @@ Reference images are made in **Enrichments → Reference images**: take a photo 
 
 - **Click-through:** gaze `mouse`, LLM `mock`, camera `mock`, checker `mock`, and `--windowed`. The mock camera "photographs" the reference image; `camera.mock_error_every_n` simulates assembly errors.
 - **Fake tracker:** gaze `mock` starts a fake GP3 TCP server on port 4343. To run it on its own: `.venv\Scripts\python -m app.gaze.mock_server --port 4343 --rate 60`.
-- **Automated tests** (headless, no hardware, no network): `.venv\Scripts\python -m pytest -q`. Last run: **192 passed**. They cover:
+- **Automated tests** (headless, no hardware, no network): `.venv\Scripts\python -m pytest -q`. Last run: **193 passed**. They cover:
   - a requested change is applied right away (no trial run), hidden elements leave blank space
   - LLM plan and generation, and time-only stripping
   - the full loop and intake validation
@@ -211,7 +212,7 @@ After **every** repetition two deciders answer the same question - *should the i
 
 | Decider | How it decides | Where to edit |
 |---|---|---|
-| **Rule engine** | explicit thresholds: not before repetition 3, after a change at least `cooldown_runs` (2) repetitions on the new version, no errors, time stable (±10 %) for 2 repetitions (more if far above the MTM time), a content share below its threshold for 2 repetitions | `data/rules/rule_engine.json` (DRAFT) |
+| **Rule engine** | explicit thresholds: not before repetition 3, after a change at least `cooldown_runs` (2) repetitions on the new version, no errors, time stable (±10 %) for 2 repetitions (3 if slower than 3× the MTM time; never more), a content share below its threshold for 2 repetitions | `data/rules/rule_engine.json` (DRAFT) |
 | **LLM** | soft guidance plus the learning curve of the earlier study as reference | `data/prompts/advice.txt` |
 
 Both are **logged only** (`advice.jsonl`, LLM prompt and raw answer in `llm_calls.jsonl`); the participant's flow does not change. The features are computed in code (time change vs. the previous repetition, stable flags, shares, MTM ratio, errors), so the LLM never has to do arithmetic. Gaze shares only use steps that have gaze samples; a repetition without any gaze sample has no shares (not 0 %), so tracker loss never looks like "never looked at the video". In `time_only` every gaze value is removed for both. Analytics shows when each first proposed a change; the Study export has all of them. Switch with `advice.rules` / `advice.llm` in `config.yaml`.

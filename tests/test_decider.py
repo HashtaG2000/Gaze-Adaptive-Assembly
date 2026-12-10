@@ -176,3 +176,20 @@ def test_closing_the_app_during_an_llm_call_keeps_its_answer(auto_session, tmp_p
     assert ctl.state == State.ENDED and ctl.logger.closed
     lines = (ctl.logger.dir / "advice.jsonl").read_text(encoding="utf-8").splitlines()
     assert {(json.loads(l)["run"], json.loads(l)["engine"]) for l in lines} >= {(1, "rules"), (1, "llm")}
+
+
+def test_late_shadow_llm_answer_is_still_logged_after_the_session(auto_session, monkeypatch, tmp_path):
+    cfg = make_cfg(tmp_path)
+    cfg.advice.llm = True                                        # shadow LLM next to the rule decider
+    cfg.verification.drain_timeout_s = 0                         # close the log at once
+    ctl, win, src = auto_session("rules", llm=SlowLLM(["merge"]), cfg=cfg, rules=[KEEP], monkeypatch=monkeypatch)
+    finish_run(ctl, win, src)
+    wait_until(lambda: ctl.state == State.PLAYING)               # rules decided; LLM still running
+    ctl.end_session()
+    finish_survey(win)
+    wait_until(lambda: ctl.logger.closed)
+    events = (ctl.logger.dir / "events.jsonl").read_text(encoding="utf-8")
+    assert "LLM advice call(s) unfinished at close" in events
+    advice = ctl.logger.dir / "advice.jsonl"
+    wait_until(lambda: '"engine":"llm"' in advice.read_text(encoding="utf-8"), 10000)
+    assert '"call":"advice"' in (ctl.logger.dir / "llm_calls.jsonl").read_text(encoding="utf-8")

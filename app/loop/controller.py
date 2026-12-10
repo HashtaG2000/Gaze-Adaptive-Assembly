@@ -381,6 +381,8 @@ class SessionController(QObject):
         if self.logger is not None and not self.logger.closed:
             if self.checks_pending:
                 self._log_error("verification", f"{self.checks_pending} camera check(s) unfinished at close")
+            if self._advice_pending:   # their answers are still appended to advice.jsonl when they arrive
+                self._log_error("advice", f"{self._advice_pending} LLM advice call(s) unfinished at close")
             self.logger.write_summaries(self.history.all())
             self.logger.close()
 
@@ -396,10 +398,7 @@ class SessionController(QObject):
             QCoreApplication.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 50)
             time.sleep(0.01)
         QCoreApplication.processEvents()
-        if self._tasks or self._advice_pending or self.checks_pending:
-            self._log_error("shutdown", f"closed with {len(self._tasks)} task(s), {self._advice_pending} advice "
-                                        f"call(s) and {self.checks_pending} camera check(s) unfinished")
-        self._close_now()
+        self._close_now()              # logs advice calls / camera checks still unfinished
 
     def wait_for_tasks(self, timeout_ms: int) -> None:
         """Called on application exit: let running LLM calls finish (bounded)."""

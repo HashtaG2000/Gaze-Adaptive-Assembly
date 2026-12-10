@@ -35,7 +35,9 @@ from app.models import (
 
 _JSONL_FILES = ("gaze.jsonl", "events.jsonl", "decisions.jsonl", "llm_calls.jsonl", "observations.jsonl",
                 "verifications.jsonl", "advice.jsonl")
-_LATE_FILES = ("observations.jsonl", "verifications.jsonl")   # still written after close (reviews)
+# still written after close: reviews of camera checks, and LLM answers (shadow advice) that arrive
+# after the session has ended
+_LATE_FILES = ("observations.jsonl", "verifications.jsonl", "advice.jsonl", "llm_calls.jsonl")
 PARTICIPANT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 FLUSH_INTERVAL_S = 1.0
 
@@ -127,7 +129,7 @@ class SessionLogger:
 
     def _write(self, name: str, model: BaseModel, flush: bool = False) -> None:
         if self._closed:
-            # the observer may still review camera checks after the session has ended
+            # reviews and late LLM answers are appended; session data (gaze, events) is not
             if name in _LATE_FILES and self.dir.is_dir():
                 with open(self.dir / name, "a", encoding="utf-8") as f:
                     f.write(model.model_dump_json() + "\n")

@@ -74,8 +74,12 @@ def test_rules_order_too_early_errors_hide_merge():
 
 def test_rules_wait_longer_far_above_mtm_and_never_hide_last_content():
     cfg = RuleConfig()
-    f = build_features(pts([300, 180, 150, 145, 143], expected=60.0), "time_only", FC)   # ratio 2.4
-    assert needed_stable_runs(f, cfg) == 4 and decide(f, cfg).action == "none"
+    f = build_features(pts([300, 180, 150, 145, 143], expected=60.0), "time_only", FC)   # ratio 2.4: no extra
+    assert needed_stable_runs(f, cfg) == 2 and decide(f, cfg).action == "merge"
+    f = build_features(pts([300, 180, 150, 145, 143], expected=40.0), "time_only", FC)   # ratio 3.6: +1
+    assert needed_stable_runs(f, cfg) == 3 and decide(f, cfg).action == "none"
+    f = build_features(pts([300, 180, 150, 145, 143, 142], expected=16.0), "time_only", FC)   # ratio 8.9: capped
+    assert needed_stable_runs(f, cfg) == 3 and decide(f, cfg).action == "merge"
     only_video = build_features(pts([300, 200, 150], [sh(video=5)] * 3, hidden=[["text", "image"]] * 3), "gaze", FC)
     assert allowed_actions(only_video) == ["none", "merge"]
     assert decide(only_video, cfg).action != "hide_video"

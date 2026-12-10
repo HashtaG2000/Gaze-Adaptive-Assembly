@@ -13,5 +13,5 @@
   "low_runs_needed": 2,
   "hide_priority": ["video", "text", "image"],
   "max_merge_level": 2,
-  "complexity": {"ratio_ok": 1.5, "ratio_step": 0.5, "extra_runs_per_step": 1}
+  "complexity": {"ratio_ok": 3.0, "ratio_step": 1.0, "extra_runs_per_step": 1, "max_extra_runs": 1}
 }
