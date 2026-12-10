@@ -82,9 +82,35 @@ def test_rules_wait_longer_far_above_mtm_and_never_hide_last_content():
 
 
 def test_cooldown_after_a_change():
-    cfg = RuleConfig()
+    cfg = RuleConfig()                                       # cooldown_runs = 2
     f = build_features(pts([300, 180, 150, 145, 143, 80], levels=[0, 0, 0, 0, 0, 1]), "time_only", FC)
-    assert "cooldown" in decide(f, cfg).reason
+    assert "cooldown" in decide(f, cfg).reason               # 1st repetition on the new version
+    f = build_features(pts([300, 180, 150, 145, 143, 80, 79], levels=[0, 0, 0, 0, 0, 1, 1]), "time_only", FC)
+    assert "cooldown" not in decide(f, cfg).reason           # 2nd repetition: cooldown is over
+
+
+def _summary(steps):
+    from app.models import InstructionSettings
+    from app.models.metrics import RunSummary, RunTotals, StepMetrics
+    metrics = [StepMetrics(step_index=i, duration_s=d, duration_vs_expected_ratio=1.0, dwell_pct=dw,
+                           transitions=list(dw)[:2], n_valid_samples=100 if dw else 0)
+               for i, (d, dw) in enumerate(steps)]
+    return RunSummary(run=1, repetition=1, instruction_set_id="x", version_level=0, settings=InstructionSettings(),
+                      steps=metrics, totals=RunTotals(total_duration_s=sum(d for d, _ in steps),
+                                                      total_expected_s=0, total_back_presses=0))
+
+
+def test_no_gaze_samples_means_no_shares_not_zero_percent():
+    from app.advice.features import run_point_from_summary
+    zero = {a: 0.0 for a in ("text", "image", "video", "off_screen", "invalid")}   # step without any sample
+    p = run_point_from_summary(_summary([(10.0, zero), (10.0, zero)]))
+    assert p.shares is None and p.transitions_per_step is None
+    f = build_features([p, p, p], "gaze", FC)
+    assert f["low_share_runs"]["video"] == 0 and decide(f, RuleConfig()).action != "hide_video"
+    # a step without samples does not dilute the steps that have them
+    seen = {"text": 20.0, "image": 30.0, "video": 40.0, "off_screen": 10.0}
+    p = run_point_from_summary(_summary([(10.0, seen), (30.0, zero)]))
+    assert p.shares["video"] == 40.0 and p.shares["away"] == 10.0
 
 
 # --- LLM answer validation ------------------------------------------------------------------------

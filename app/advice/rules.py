@@ -2,7 +2,8 @@
 
 Order of the checks (first match wins):
     1. too early        repetition < min_repetition
-    2. cooldown         fewer than cooldown_runs on the current version (after a change)
+    2. cooldown         fewer than cooldown_runs repetitions on the current version (after a change;
+                        cooldown_runs = 2: the earliest next change is after the 2nd repetition)
     3. errors           errors_last_run > max_errors_last_run
     4. hide content     gaze only: a visible content element below its share threshold for
                         low_runs_needed repetitions in a row (hide_priority order), never the last one
@@ -87,7 +88,7 @@ def decide(features: dict[str, Any], cfg: RuleConfig) -> AdviceResult:
     rep = features["repetition"]
     if rep < cfg.min_repetition:
         return _no(f"too early: repetition {rep} < {cfg.min_repetition}")
-    if features["runs_on_current_version"] <= cfg.cooldown_runs and rep > features["runs_on_current_version"]:
+    if features["runs_on_current_version"] < cfg.cooldown_runs and rep > features["runs_on_current_version"]:
         return _no(f"cooldown: only {features['runs_on_current_version']} repetition(s) on the current version")
     if features["errors_last_run"] > cfg.max_errors_last_run:
         return _no(f"{features['errors_last_run']} error(s) in the last repetition")

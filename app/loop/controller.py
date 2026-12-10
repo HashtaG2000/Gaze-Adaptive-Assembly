@@ -32,7 +32,7 @@ import traceback
 from enum import Enum
 from typing import Any, Callable, Optional
 
-from PySide6.QtCore import QObject, QThread, QTimer, Signal, Slot
+from PySide6.QtCore import QCoreApplication, QEventLoop, QObject, QThread, QTimer, Signal, Slot
 
 from app import clock
 from app.advice.features import build_features, run_point_from_summary
@@ -372,6 +372,9 @@ class SessionController(QObject):
         if (self.checks_pending > 0 or self._advice_pending > 0) and time.monotonic() < deadline:
             QTimer.singleShot(200, lambda: self._close_when_checks_done(deadline))
             return
+        self._close_now()
+
+    def _close_now(self) -> None:
         self.camera.stop()
         if self.checker_service is not None:
             self.checker_service.shutdown()
@@ -380,6 +383,23 @@ class SessionController(QObject):
                 self._log_error("verification", f"{self.checks_pending} camera check(s) unfinished at close")
             self.logger.write_summaries(self.history.all())
             self.logger.close()
+
+    def shutdown(self, timeout_ms: int) -> None:
+        """Application exit: end the session, let running LLM calls and camera checks finish (bounded),
+        log their results, then close the log files. The main event loop has already stopped, so the
+        results (queued signals and timers) are delivered here before closing."""
+        if self.state != State.ENDED:
+            self.force_end()
+        self.wait_for_tasks(timeout_ms)
+        deadline = time.monotonic() + 3.0
+        while (self._tasks or self._advice_pending > 0 or self.checks_pending > 0) and time.monotonic() < deadline:
+            QCoreApplication.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 50)
+            time.sleep(0.01)
+        QCoreApplication.processEvents()
+        if self._tasks or self._advice_pending or self.checks_pending:
+            self._log_error("shutdown", f"closed with {len(self._tasks)} task(s), {self._advice_pending} advice "
+                                        f"call(s) and {self.checks_pending} camera check(s) unfinished")
+        self._close_now()
 
     def wait_for_tasks(self, timeout_ms: int) -> None:
         """Called on application exit: let running LLM calls finish (bounded)."""

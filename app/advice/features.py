@@ -5,7 +5,8 @@ A RunPoint is run-level on purpose: it can be built from a live RunSummary (per-
 aggregated) or from the earlier study's spreadsheet (run-level frame counts), so the same rules
 and the same LLM prompt can be replayed on old data.
 
-Shares are percentages of ALL gaze samples of the run, weighted by step duration:
+Shares are percentages of ALL gaze samples of the run, weighted by step duration; steps without
+any gaze sample are left out, and a run without any gaze sample has no shares (None, not 0 %):
     text, image, video, gamification, progress   element AOIs
     buttons   btn_back + btn_next + interaction (the "Next" hint)
     away      off_screen (looking at the bricks), other, invalid as reported
@@ -51,14 +52,17 @@ class RunPoint:
 
 
 def run_point_from_summary(s: RunSummary) -> RunPoint:
-    total = sum(m.duration_s for m in s.steps)
+    # only steps with gaze samples count: a step without any sample has all shares 0, which would
+    # otherwise read as "the participant never looked at the video" (and dilute the other steps)
+    gazed = [m for m in s.steps if sum(m.dwell_pct.values()) > 0]
+    total = sum(m.duration_s for m in gazed)
     shares = None
-    if total > 0 and any(m.dwell_pct for m in s.steps):
+    if total > 0:
         shares = {}
         for name, aois in SHARE_GROUPS.items():
-            weighted = sum(m.duration_s * sum(m.dwell_pct.get(a, 0.0) for a in aois) for m in s.steps)
+            weighted = sum(m.duration_s * sum(m.dwell_pct.get(a, 0.0) for a in aois) for m in gazed)
             shares[name] = round(weighted / total, 2)
-    trans = [max(0, len(m.transitions) - 1) for m in s.steps]
+    trans = [max(0, len(m.transitions) - 1) for m in gazed]
     return RunPoint(
         repetition=s.repetition, total_s=round(s.totals.total_duration_s, 3), n_steps=len(s.steps),
         version_level=s.version_level, merge_level=s.settings.merge_level, hidden=list(s.settings.hidden_elements),

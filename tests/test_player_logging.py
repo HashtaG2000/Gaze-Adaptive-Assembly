@@ -168,3 +168,53 @@ def test_media_outside_media_folder_is_never_loaded(player, iset, tmp_path):
     bad = Media.model_construct(type="image", path="../../secret.png", role="part")
     tampered = step.model_copy(update={"media": [bad]})
     assert p._media(tampered, "image") == []
+
+
+# --- USB buzzer: keys pressed in another window (review fixes) ------------------------------------
+
+def test_buzzer_reaches_the_player_after_a_click_in_another_window(player, iset):
+    from PySide6.QtWidgets import QLineEdit, QPushButton, QVBoxLayout, QWidget
+    p, events, finished = player
+    p.load(iset, 1, run_label="Repetition 1")
+    other = QWidget()                                   # stands in for the Workspace
+    end_btn, notes = QPushButton("End session", other), QLineEdit(other)
+    lay = QVBoxLayout(other)
+    lay.addWidget(end_btn)
+    lay.addWidget(notes)
+    clicked = []
+    end_btn.clicked.connect(lambda: clicked.append(1))
+    other.show()
+    try:
+        QTest.keyClick(end_btn, Qt.Key.Key_Space)       # focus on the Workspace button
+        assert seq(events) == [("start", 0), ("end", 0), ("start", 1)]
+        assert clicked == []                            # the button was NOT pressed
+        QTest.keyClick(notes, Qt.Key.Key_Space)         # typing in a text field stays typing
+        assert notes.text() == " " and len(events) == 3
+        p.stop()
+        QTest.keyClick(end_btn, Qt.Key.Key_Space)       # no run in progress: still never presses the button
+        assert clicked == [] and len(events) == 3
+    finally:
+        other.close()
+
+
+def test_enter_means_both_enter_keys():
+    from app.ui.player_screen import _keys_from_name
+    both = {int(Qt.Key.Key_Return.value), int(Qt.Key.Key_Enter.value)}
+    assert _keys_from_name("Enter") == both and _keys_from_name("Return") == both
+    assert _keys_from_name("Space") == {int(Qt.Key.Key_Space.value)}
+    assert _keys_from_name(None) == frozenset()
+
+
+def test_reviews_after_the_session_are_still_written(tmp_path):
+    from app.models import ObservationRecord
+    meta = SessionMeta(participant_id="P000098", condition="gaze", gaze_source="mouse", llm_client="mock",
+                       instruction_set_file=BASE_SET.name, started_at=datetime(2026, 10, 18, 10, 0, 0).astimezone())
+    log = SessionLogger(tmp_path, meta)
+    log.close()
+    rec = ObservationRecord(t=5.0, wall_time=datetime.now().astimezone(), run=1, step_index=2, verdict="error",
+                            source="review", verification_id=3)
+    log.log_observation(rec)
+    log.log_gaze(GazeSample(t=1.0, x_norm=0.5, y_norm=0.5, valid=True))   # session data: not after close
+    d = log.dir
+    assert [json.loads(l)["verdict"] for l in (d / "observations.jsonl").read_text().splitlines()] == ["error"]
+    assert (d / "gaze.jsonl").read_text() == ""

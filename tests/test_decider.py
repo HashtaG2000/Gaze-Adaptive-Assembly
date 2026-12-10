@@ -159,3 +159,20 @@ def test_participant_mode_is_unchanged(auto_session):
     play(ctl, win, src)
     win.saved.btn.click()
     assert ctl.state == State.FEEDBACK and ctl.ladder == []
+
+
+class SlowLLM(AdviceLLM):
+    def complete_json(self, call, prompt, schema, payload):
+        import time
+        time.sleep(0.8)
+        return super().complete_json(call, prompt, schema, payload)
+
+
+def test_closing_the_app_during_an_llm_call_keeps_its_answer(auto_session, tmp_path):
+    ctl, win, src = auto_session("llm", llm=SlowLLM(["merge"]), cfg=make_cfg(tmp_path))
+    finish_run(ctl, win, src)                                    # LLM call now running in the background
+    assert ctl.state == State.ANALYSING and ctl._advice_pending == 1
+    ctl.shutdown(5000)                                           # what closing the app does
+    assert ctl.state == State.ENDED and ctl.logger.closed
+    lines = (ctl.logger.dir / "advice.jsonl").read_text(encoding="utf-8").splitlines()
+    assert {(json.loads(l)["run"], json.loads(l)["engine"]) for l in lines} >= {(1, "rules"), (1, "llm")}

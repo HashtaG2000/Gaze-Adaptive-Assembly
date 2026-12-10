@@ -20,8 +20,8 @@ The app runs in two study conditions:
 3. Run `GazeAdaptiveStudy.exe`. `config.yaml` and `data\` next to it stay editable; sessions, logs and
    exports are written into the same folder.
 
-Windows 10/11, 64-bit. The GP3 eye tracker needs Gazepoint Control (Windows). For the Gemini LLM set
-`GEMINI_API_KEY`; Ollama and the mock options need no key.
+Windows 10/11, 64-bit. The GP3 eye tracker needs Gazepoint Control (Windows). Ollama and the mock
+options need no key (Gemini is only an optional backup, see §1).
 
 **For maintainers:** pushing a version tag builds and publishes a release automatically
 (`.github/workflows/release.yml`: tests → PyInstaller → the app's own `--check` → zip):
@@ -60,7 +60,7 @@ Both are chosen in Workspace → Live → pre-flight.
 |---|---|---|
 | `mock` | nothing | Deterministic stand-in for tests. For layouts it follows fixed rules. For photos it compares pixels (an 8×8 block comparison) and does not understand the assembly. |
 | `ollama` | [Ollama](https://ollama.com) running locally | No API key, and the data stays on the lab PC. Default for both calls: **`qwen3.5:9b`** (`llm.ollama.model` and `verification.ollama_model`). See *Local LLM with Ollama* below. |
-| `gemini` | environment variable `GEMINI_API_KEY` | Set it with `setx GEMINI_API_KEY "<key>"`, then open a new terminal. The key is read only from the environment. The free tier of Google AI Studio has rate limits, and free-tier inputs may be used by Google, so check this against your ethics approval. |
+| `gemini` | environment variable `GEMINI_API_KEY` | **Not offered in the pre-flight menus** (the study runs locally; data sent to Gemini leaves the lab PC). The client code stays as a backup: to offer it again, empty `MENU_HIDDEN` in `app/ui/setup_screen.py`. The `--check` line `GEMINI_API_KEY: not set` is information only. The key is read only from the environment (`setx GEMINI_API_KEY "<key>"`). |
 
 ### Local LLM with Ollama (qwen3.5:9b)
 
@@ -106,7 +106,7 @@ The Workspace shows how often the model agreed with the observer (see §5), so y
    - the condition and gaze source
    - the LLM
    - the **camera**: `usb` with a device, `mock` or `off`
-   - the **step checker**: `gemini`, `ollama`, `mock` or `off`
+   - the **step checker**: `ollama`, `mock` or `off`
    - gamification on or off at the start
 
    The eye tracker is calibrated in **Gazepoint Control** before the session; the app has no calibration of its own.
@@ -117,7 +117,7 @@ The Workspace shows how often the model agreed with the observer (see §5), so y
    - the item to build, if more than one set exists
 
    An ID that already has a session folder is rejected.
-3. **Player:** "Next" is a mouse click or the `input.next_key` key (a USB buzzer mapped to Space works). After every "Next", the board is photographed and checked **in the background**, so the participant never waits (see §5).
+3. **Player:** "Next" is a mouse click or the `input.next_key` key (a USB buzzer mapped to Space works; `Enter` means both Enter keys). The key reaches the player even after you clicked in the Workspace, and it never presses a Workspace button; only a Workspace text field you are typing in keeps it. After every "Next", the board is photographed and checked **in the background**, so the participant never waits (see §5).
 4. **"Repetition N completed!" → assessment:**
    - Part 1: difficulty, and compact Yes / No / More detailed.
    - Part 2: remove (or show again) videos, text, images or gamification.
@@ -170,7 +170,7 @@ Reference images are made in **Enrichments → Reference images**: take a photo 
 
 - **Click-through:** gaze `mouse`, LLM `mock`, camera `mock`, checker `mock`, and `--windowed`. The mock camera "photographs" the reference image; `camera.mock_error_every_n` simulates assembly errors.
 - **Fake tracker:** gaze `mock` starts a fake GP3 TCP server on port 4343. To run it on its own: `.venv\Scripts\python -m app.gaze.mock_server --port 4343 --rate 60`.
-- **Automated tests** (headless, no hardware, no network): `.venv\Scripts\python -m pytest -q`. Last run: **187 passed**. They cover:
+- **Automated tests** (headless, no hardware, no network): `.venv\Scripts\python -m pytest -q`. Last run: **192 passed**. They cover:
   - a requested change is applied right away (no trial run), hidden elements leave blank space
   - LLM plan and generation, and time-only stripping
   - the full loop and intake validation
@@ -194,7 +194,7 @@ Reference images are made in **Enrichments → Reference images**: take a photo 
 |---|---|
 | `participant` | The participant answers the feedback screens and asks for changes (§2). This is the earlier mode. |
 | `rules` | No feedback screens. The **rule engine** decides whether to move **one level up**; the change is applied automatically with a short notice. |
-| `llm` | The same, but the **LLM** decides (prompt `data/prompts/advice.txt`, local qwen3.5:9b or Gemini). |
+| `llm` | The same, but the **LLM** decides (prompt `data/prompts/advice.txt`, local qwen3.5:9b). |
 
 - **Same instructions in both groups:** the levels come from a fixed ladder built in code from the instruction set (`app/loop/ladder.py`): level 0 = one step per pick and per place, level 1 = pick and place combined, level 2 = identical parts combined. No LLM writes text, so the two groups differ only in *when* the level changes. The pre-made 4-level instruction files will replace this builder.
 - **Only "stay" or "one level up":** the deciders cannot hide content or go back. At the top level the instructions stay as they are.
@@ -210,10 +210,10 @@ After **every** repetition two deciders answer the same question - *should the i
 
 | Decider | How it decides | Where to edit |
 |---|---|---|
-| **Rule engine** | explicit thresholds: not before repetition 3, a pause after a change, no errors, time stable (±10 %) for 2 repetitions (more if far above the MTM time), a content share below its threshold for 2 repetitions | `data/rules/rule_engine.json` (DRAFT) |
+| **Rule engine** | explicit thresholds: not before repetition 3, after a change at least `cooldown_runs` (2) repetitions on the new version, no errors, time stable (±10 %) for 2 repetitions (more if far above the MTM time), a content share below its threshold for 2 repetitions | `data/rules/rule_engine.json` (DRAFT) |
 | **LLM** | soft guidance plus the learning curve of the earlier study as reference | `data/prompts/advice.txt` |
 
-Both are **logged only** (`advice.jsonl`, LLM prompt and raw answer in `llm_calls.jsonl`); the participant's flow does not change. The features are computed in code (time change vs. the previous repetition, stable flags, shares, MTM ratio, errors), so the LLM never has to do arithmetic. In `time_only` every gaze value is removed for both. Analytics shows when each first proposed a change; the Study export has all of them. Switch with `advice.rules` / `advice.llm` in `config.yaml`.
+Both are **logged only** (`advice.jsonl`, LLM prompt and raw answer in `llm_calls.jsonl`); the participant's flow does not change. The features are computed in code (time change vs. the previous repetition, stable flags, shares, MTM ratio, errors), so the LLM never has to do arithmetic. Gaze shares only use steps that have gaze samples; a repetition without any gaze sample has no shares (not 0 %), so tracker loss never looks like "never looked at the video". In `time_only` every gaze value is removed for both. Analytics shows when each first proposed a change; the Study export has all of them. Switch with `advice.rules` / `advice.llm` in `config.yaml`.
 
 ## 6b. Using the earlier study
 

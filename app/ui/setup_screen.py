@@ -28,7 +28,11 @@ from app.ui.workspace_widgets import section_label
 
 CONDITIONS: tuple[str, ...] = get_args(SessionMeta.model_fields["condition"].annotation) or ("gaze", "time_only")
 GAZE_SOURCES: tuple[str, ...] = ("mouse", "gazepoint", "mock")
-LLM_CLIENTS: tuple[str, ...] = CLIENT_NAMES
+# Gemini (online, Google servers) is not offered for the study: everything runs locally (mock / Ollama).
+# The client code stays as a backup; to offer it again, remove it from MENU_HIDDEN.
+MENU_HIDDEN: tuple[str, ...] = ("gemini",)
+LLM_CLIENTS: tuple[str, ...] = tuple(n for n in CLIENT_NAMES if n not in MENU_HIDDEN)
+CHECKERS: tuple[str, ...] = tuple(n for n in VISION_NAMES if n not in MENU_HIDDEN)
 
 
 @dataclass
@@ -76,7 +80,7 @@ class SessionConfigBox(QWidget):
         self.camera_combo.addItems(list(CAMERA_NAMES))
         self.device_combo = QComboBox()
         self.checker_combo = QComboBox()
-        self.checker_combo.addItems(list(VISION_NAMES))
+        self.checker_combo.addItems(list(CHECKERS))
         self.st_connected, self.st_receiving, self.st_rate = QLabel(), QLabel(), QLabel()
         self.st_camera = QLabel()
         self.st_message = QLabel()

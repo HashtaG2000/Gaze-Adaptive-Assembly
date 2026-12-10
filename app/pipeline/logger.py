@@ -35,6 +35,7 @@ from app.models import (
 
 _JSONL_FILES = ("gaze.jsonl", "events.jsonl", "decisions.jsonl", "llm_calls.jsonl", "observations.jsonl",
                 "verifications.jsonl", "advice.jsonl")
+_LATE_FILES = ("observations.jsonl", "verifications.jsonl")   # still written after close (reviews)
 PARTICIPANT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 FLUSH_INTERVAL_S = 1.0
 
@@ -86,8 +87,9 @@ class SessionLogger:
         self._write("advice.jsonl", rec, flush=True)
 
     def write_summaries(self, summaries: list[RunSummary]) -> None:
-        """Rewrite summaries.json with the full run history (atomic replace)."""
-        if self._closed:
+        """Rewrite summaries.json with the full run history (atomic replace). Also after close: a
+        camera check reviewed after the session changes the error counts."""
+        if self._closed and not self.dir.is_dir():
             return
         write_json_atomic(self.dir / "summaries.json", [s.model_dump(mode="json") for s in summaries])
 
@@ -125,6 +127,10 @@ class SessionLogger:
 
     def _write(self, name: str, model: BaseModel, flush: bool = False) -> None:
         if self._closed:
+            # the observer may still review camera checks after the session has ended
+            if name in _LATE_FILES and self.dir.is_dir():
+                with open(self.dir / name, "a", encoding="utf-8") as f:
+                    f.write(model.model_dump_json() + "\n")
             return
         self._files[name].write(model.model_dump_json() + "\n")
         if flush or time.monotonic() - self._last_flush > FLUSH_INTERVAL_S:

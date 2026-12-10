@@ -38,7 +38,7 @@ from app.gaze.mock_server import MockGazeServer  # noqa: E402
 from app.gaze.mouse_source import MouseSource  # noqa: E402
 from app.gaze.source import GazeSource  # noqa: E402
 from app.llm.factory import make_llm_client  # noqa: E402
-from app.loop.controller import SessionController, State  # noqa: E402
+from app.loop.controller import SessionController  # noqa: E402
 from app.pipeline.archive import participant_exists  # noqa: E402
 from app.ui.participant_window import ParticipantWindow  # noqa: E402
 from app.ui.workspace import Workspace  # noqa: E402
@@ -100,7 +100,8 @@ def check(cfg: AppConfig, repo: ContentRepository) -> int:
     if cfg.post_survey.enabled:
         for sid in cfg.post_survey.surveys:
             print(f"Post survey '{sid}': {'found' if repo.survey(sid) else 'MISSING'}")
-    print(f"{cfg.llm.gemini.api_key_env}: {'set' if os.environ.get(cfg.llm.gemini.api_key_env) else 'not set'}")
+    key = 'set' if os.environ.get(cfg.llm.gemini.api_key_env) else 'not set'
+    print(f"{cfg.llm.gemini.api_key_env}: {key} (only for the optional Gemini backup; not offered in the menus)")
     return 0 if ok else 1
 
 
@@ -241,10 +242,8 @@ def main(argv: list[str]) -> int:
 
     def on_quit() -> None:
         ctl = session.get("controller")
-        if isinstance(ctl, SessionController):
-            if ctl.state != State.ENDED:
-                ctl.force_end()
-            ctl.wait_for_tasks(int(max(cfg.llm.gemini.timeout_s, cfg.llm.ollama.timeout_s) * 1000) + 5000)
+        if isinstance(ctl, SessionController):   # finish running LLM calls, log them, close the files
+            ctl.shutdown(int(max(cfg.llm.gemini.timeout_s, cfg.llm.ollama.timeout_s) * 1000) + 5000)
         win = session.get("window")
         if isinstance(win, ParticipantWindow):
             win.close()

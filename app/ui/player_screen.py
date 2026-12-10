@@ -16,16 +16,21 @@ Signals:
 from __future__ import annotations
 
 import math
+import weakref
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QEventLoop, QPointF, QRect, QRectF, QSize, Qt, QTimer, QUrl, Signal
+import shiboken6
+from PySide6.QtCore import QEvent, QEventLoop, QObject, QPointF, QRect, QRectF, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (
     QColor, QFont, QFontMetrics, QKeyEvent, QKeySequence, QPainter, QPainterPath, QPen, QPixmap,
 )
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QStackedLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QAbstractSpinBox, QApplication, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton,
+    QStackedLayout, QTextEdit, QVBoxLayout, QWidget,
+)
 
 from app import clock
 from app.config import AppConfig
@@ -44,13 +49,24 @@ PLAYER_BG = "#ffffff"
 FONT_PX = {"progress": 28, "text": 40, "button": 32, "message": 22, "chip": 21}
 
 
-def _key_from_name(name: Optional[str]) -> Optional[int]:
+def _keys_from_name(name: Optional[str]) -> frozenset[int]:
+    """Key codes for a configured key name. "Enter" and "Return" both mean either Enter key (main
+    keyboard and numpad), because USB buzzers send one or the other."""
     if not name:
-        return None
+        return frozenset()
+    if name.strip().lower() in ("enter", "return"):
+        return frozenset({int(Qt.Key.Key_Return.value), int(Qt.Key.Key_Enter.value)})
     seq = QKeySequence(name)
     if seq.count() == 0:
         raise ValueError(f"unknown key name in config: {name!r}")
-    return seq[0].key().value if hasattr(seq[0].key(), "value") else int(seq[0].key())
+    return frozenset({seq[0].key().value if hasattr(seq[0].key(), "value") else int(seq[0].key())})
+
+
+def _is_text_input(w: QWidget) -> bool:
+    """Widgets in which Space / Enter are typing, not a button press."""
+    if isinstance(w, QComboBox):
+        return w.isEditable()
+    return isinstance(w, (QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox))
 
 
 def _font(px: int, weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
@@ -667,6 +683,43 @@ class StepTrack(QWidget):
         p.end()
 
 
+class _BuzzerRouter(QObject):
+    """Application-wide key filter (one per application). The next / back keys (USB buzzer) pressed in
+    any window that is not a player's window, e.g. the Workspace after the researcher clicked there,
+    go to the player whose run is in progress, and they never press a focused button in that window
+    (e.g. "End session"). Text fields keep their keys so the researcher can still type."""
+    _instance: Optional["_BuzzerRouter"] = None
+
+    def __init__(self) -> None:
+        super().__init__(QApplication.instance())
+        self.players: "weakref.WeakSet[PlayerScreen]" = weakref.WeakSet()
+        QApplication.instance().installEventFilter(self)
+
+    @classmethod
+    def register(cls, player: "PlayerScreen") -> None:
+        if cls._instance is None or not shiboken6.isValid(cls._instance):
+            cls._instance = cls()
+        cls._instance.players.add(player)
+
+    def eventFilter(self, obj, event) -> bool:
+        kind = event.type()
+        if kind not in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease) or not isinstance(obj, QWidget):
+            return False
+        players = [p for p in list(self.players) if shiboken6.isValid(p)]
+        window = obj.window()
+        if any(p.window() is window for p in players) or _is_text_input(obj):
+            return False                             # normal handling inside the participant window
+        key = event.key()
+        owner = [p for p in players if key in p._next_keys or key in p._back_keys]
+        if not owner:
+            return False
+        if kind == QEvent.Type.KeyPress:
+            active = [p for p in owner if p.is_active]
+            if active:
+                active[-1]._handle_key(event)
+        return True                                  # also swallow the release (a button clicks on release)
+
+
 # --- player -----------------------------------------------------------------------------------
 
 class PlayerScreen(QWidget):
@@ -684,8 +737,9 @@ class PlayerScreen(QWidget):
         self.points = 0
         self._active = False
         self._last_press_t = -1e9
-        self._next_key = _key_from_name(cfg.input.next_key)
-        self._back_key = _key_from_name(cfg.input.back_key)
+        self._next_keys = _keys_from_name(cfg.input.next_key)
+        self._back_keys = _keys_from_name(cfg.input.back_key)
+        _BuzzerRouter.register(self)   # the buzzer must reach the player after a click in the Workspace
         self._scale = 1.0
 
         self.setObjectName("player")
@@ -924,14 +978,17 @@ class PlayerScreen(QWidget):
         super().resizeEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
-        if event.isAutoRepeat():
-            return
-        if event.key() == self._next_key:
-            self.go_next()
-        elif self._back_key is not None and event.key() == self._back_key:
-            self.go_back()
-        else:
+        if not self._handle_key(event):
             super().keyPressEvent(event)
+
+    def _handle_key(self, event: QKeyEvent) -> bool:
+        """Next / back keys; True if the key is one of them."""
+        key = event.key()
+        if key not in self._next_keys and key not in self._back_keys:
+            return False
+        if not event.isAutoRepeat():
+            self.go_next() if key in self._next_keys else self.go_back()
+        return True
 
     def _apply_style(self, scale: float) -> None:
         self._scale = scale or 1.0
