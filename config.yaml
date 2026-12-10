@@ -146,15 +146,16 @@ llm:
   gemini:
     model: "gemini-2.5-flash" # model used in the study
     api_key_env: "GEMINI_API_KEY" # the key is read from this environment variable only
-    temperature: 0.2
+    temperature: 0 # 0 = same input, same answer (reproducible decisions)
     timeout_s: 60
-  ollama: # local LLM, no key needed`
+  ollama: # local LLM, no key needed
     host: "127.0.0.1"
     port: 11434
     model: "qwen3.5:9b"
-    temperature: 0.2
-    timeout_s: 120
+    temperature: 0 # 0 = same input, same answer (reproducible decisions); also used by the step checker
+    timeout_s: 300
     think: false # thinking models (qwen3.5): set false for direct JSON answers
+    num_ctx: 16384 # context window; Ollama's default (up to 64k) overflows an 8 GB GPU, and a too small one silently cuts the prompt
   generation_max_retries: 1
   max_text_chars: 220 # longest instruction text the LLM may write
 
@@ -181,7 +182,7 @@ camera:
 verification:
   threshold: 0.8 # verdicts below 80 % confidence go to the observer for review
   gemini_model: "gemini-2.5-flash"
-  ollama_model: "qwen2.5vl:7b" # free local alternatives: qwen2.5vl:3b, gemma3:4b, gemma3:12b, llama3.2-vision
+  ollama_model: "qwen3.5:9b" # tested 12/12 on the tower reference images; alternatives: qwen2.5vl:7b, gemma3:12b
   max_image_px: 1024 # images are downscaled to this before sending
   timeout_s: 60
   drain_timeout_s: 30 # at session end, wait this long for checks still running

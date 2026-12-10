@@ -37,6 +37,7 @@ Participant data (`sessions/`, `logs/`, `exports/`) is excluded by `.gitignore` 
 
 | Tag | What changed |
 |---|---|
+| `v2.2.3` | LLM temperature 0 (reproducible decisions in the LLM group). Restored Ollama settings that were missing from `config.yaml`: `num_ctx` 16384, `timeout_s` 300, step checker `qwen3.5:9b`. |
 | `v2.2.2` | Rule engine: the extra stable repetitions for slow participants are capped (2 normally, 3 if slower than 3× the MTM time), so the rules group is adapted with realistic times. Shadow LLM answers that arrive after the session ended are still logged. |
 | `v2.2.1` | **Decider switch** for the rule-based vs. LLM-based study (participant / rules / llm, automatic one-level-up changes on a fixed ladder, §6a). Fixes: USB buzzer works after clicks in the Workspace, reviews after the session are saved, tracker loss no longer counts as 0 % gaze share, closing during an LLM call keeps its answer, cooldown = 2 repetitions. Gemini removed from the menus. |
 | `v2.2` | No calibration screen and no trial run: a requested change is applied right away with a change notice. Shadow advice (rule engine vs. LLM, logged only). NASA-TLX and usage questionnaires. Study export. Tools for the earlier study and for LLM dry runs. Local LLM **qwen3.5:9b** via Ollama for both the layout calls and the step checker (see §1). |
@@ -79,6 +80,7 @@ Settings in `config.yaml` → `llm.ollama`:
 | `num_ctx` | `16384` | Context window. The model's default (64k) needs 8.7 GB and does not fit an 8 GB GPU; calls then run partly on the CPU and time out. With 16k the calls take 3-19 s. Use `null` for the model default on a bigger GPU. |
 | `think` | `false` | Qwen 3.5 is a thinking model; without this, answers are slower and often not clean JSON. |
 | `timeout_s` | `300` | Safety margin for the first call, which loads the model. |
+| `temperature` | `0` | Same input, same answer: the LLM group's decisions are reproducible (checked: 3 identical answers in a row). At 0.2 the same data led to a level change after repetition 5 in one trial and after repetition 4 in the next. Also used by the step checker. |
 
 Tested on an RTX 4060 Laptop GPU (8 GB) with `qwen3.5:9b`:
 
