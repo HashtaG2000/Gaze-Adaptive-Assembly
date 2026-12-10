@@ -131,14 +131,19 @@
     "generating_title": "Preparing your new layout",
     "generating_text": "One moment please …",
     "failed_title": "The new layout could not be created",
-    "failed_text": "We continue with your current layout."
+    "failed_text": "We continue with your current layout.",
+    "auto_title": "Checking your progress",
+    "auto_text_gaze": "One moment please – your working pace and the eye-tracking data are being evaluated.",
+    "auto_text_time_only": "One moment please – your working pace is being evaluated."
   },
   "change_notice": {
     "title": "Your layout has been updated",
     "subtitle": "As you asked, based on your answers and your working pace",
     "changes_title": "WHAT HAS CHANGED",
     "continue": "Continue",
-    "level_up": "Level up: {level} unlocked"
+    "level_up": "Level up: {level} unlocked",
+    "auto_subtitle": "Based on your progress",
+    "auto_message": "You are doing well, so your instructions are now more compact. Here is what has changed."
   },
   "changes": {
     "merge_up": {
@@ -190,6 +195,12 @@
     "subtitle": "Gaze-adaptive assembly study · live control, recordings, enrichments and analysis",
     "preflight": "PRE-FLIGHT SETUP",
     "condition": "Condition",
+    "decider": "Decider (study group)",
+    "deciders": {
+      "participant": "participant – asks for changes",
+      "rules": "rules – rule engine changes the level",
+      "llm": "llm – LLM changes the level"
+    },
     "gaze_source": "Gaze source",
     "llm_client": "LLM client",
     "gamification_start": "Gamification on at start (guide, streak, level)",

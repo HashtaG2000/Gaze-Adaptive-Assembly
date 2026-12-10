@@ -7,6 +7,14 @@
              -> CHANGE_NOTICE (what changed; the new version is already active) -> PLAYING (repetition N+1)
     End (researcher, or max repetitions): SURVEY (post questionnaire) -> COMPLETE -> ENDED
 
+Decider "rules" / "llm" (rule-based vs. LLM-based study): no feedback screens. After SAVED the
+chosen decider's answer for this repetition is applied automatically:
+    SAVED -> ANALYSING (wait for the decider, at least analysing_min_display_s)
+          -> adapt: CHANGE_NOTICE (next level of the ladder is active) -> PLAYING
+          -> keep:  PLAYING (same level)
+The levels come from a fixed ladder (app/loop/ladder.py), so both groups see the same instructions;
+the other engine still runs as shadow advice. Invalid or failed decisions keep the level (logged).
+
 The eye tracker is calibrated in Gazepoint Control before the session; the app does not calibrate.
 Shadow advice: after every repetition the rule engine and the LLM each record whether they would
 adapt now (advice.jsonl). It never changes the flow; it is data for rule-based vs. LLM comparison.
@@ -35,6 +43,7 @@ from app.core.repository import ContentRepository
 from app.gaze.source import GazeSource
 from app.i18n import t
 from app.llm.client import LLMClient, LLMError
+from app.loop.ladder import AUTO_DECIDERS, build_ladder
 from app.llm.prompts import PromptTemplates, build_analysis_prompt, build_generation_prompt
 from app.llm.validate import (
     check_request, fallback_plan, structure_key, target_settings, validate_analysis, validate_generation,
@@ -212,6 +221,11 @@ class SessionController(QObject):
         # shadow advice (rule engine vs. LLM)
         self.advice: list[AdviceRecord] = []
         self._advice_pending = 0
+        # decider rules / llm: fixed level ladder, current level, decision being waited for
+        self.ladder: list[InstructionSet] = []
+        self.level_index = 0
+        self._decide_run: Optional[int] = None
+        self._decide_after = 0.0
         # gamification points (awarded once per step and run, so Back + Next cannot farm points)
         self.points = 0
         self.run_points = 0
@@ -232,6 +246,15 @@ class SessionController(QObject):
     @property
     def condition(self) -> str:
         return self.choice.condition if self.choice else str(self.config.get("condition", "gaze"))
+
+    @property
+    def decider(self) -> str:
+        """participant (feedback requests) | rules | llm (automatic level changes)."""
+        return self.choice.decider if self.choice else str(self.config.get("decider", "participant"))
+
+    @property
+    def auto(self) -> bool:
+        return self.decider in AUTO_DECIDERS
 
     @property
     def run_label(self) -> str:
@@ -256,7 +279,7 @@ class SessionController(QObject):
     def _on_intake(self, pid: str, answers: dict, path, iset: InstructionSet) -> None:
         if self.state != State.SETUP:
             return
-        keys = ("condition", "gaze_source_name", "llm_client", "gamification")
+        keys = ("condition", "gaze_source_name", "llm_client", "gamification", "decider")
         choice = SetupChoice(participant_id=pid, instruction_set_path=path, instruction_set=iset,
                              questionnaire=answers, **{k: self.config[k] for k in keys if k in self.config})
         try:
@@ -270,8 +293,15 @@ class SessionController(QObject):
     def start_session(self, choice: SetupChoice, source: GazeSource) -> None:
         if self.llm is None:
             self.llm = self.llm_factory(choice.llm_client)
+        base = choice.instruction_set
+        if not choice.gamification:  # start without guide / badges (experimenter setting)
+            base = base.model_copy(update={"settings": InstructionSettings(hidden_elements=["gamification"])})
+        ladder: list[InstructionSet] = []
+        if choice.decider in AUTO_DECIDERS:   # built before the session folder exists (may raise)
+            descriptions = {p: i.description for p, i in self.repo.catalog().by_path().items()}
+            ladder = build_ladder(base, self.templates, self.cfg.llm.max_text_chars, descriptions)
         meta = SessionMeta(
-            participant_id=choice.participant_id, condition=choice.condition,
+            participant_id=choice.participant_id, condition=choice.condition, decider=choice.decider,
             gaze_source=choice.gaze_source_name, llm_client=choice.llm_client,
             instruction_set_file=choice.instruction_set_path.name, questionnaire=choice.questionnaire,
             gamification_at_start=choice.gamification, app_version=self.cfg.app.version, started_at=wall_now(),
@@ -283,10 +313,8 @@ class SessionController(QObject):
             source.setParent(self)
             source.sample.connect(self._on_sample)
         source.sample.connect(self.logger.log_gaze)
-        base = choice.instruction_set
-        if not choice.gamification:  # start without guide / badges (experimenter setting)
-            base = base.model_copy(update={"settings": InstructionSettings(hidden_elements=["gamification"])})
         self.base_set = base
+        self.ladder, self.level_index = ladder, 0
         self._set_version(base)
         if not isinstance(self.camera, NoCamera):
             self.checker_service = VerificationService(self.checker, self.templates, self.cfg.verification.threshold,
@@ -294,7 +322,8 @@ class SessionController(QObject):
             self.checker_service.finished.connect(self._on_verification)
             self.checker_service.crashed.connect(lambda jid, msg: self._log_error("verification", f"{jid}: {msg}"))
         self.started.emit()
-        self._start_run()
+        self._start_run(detail={"decider": choice.decider,
+                                "ladder_steps": [v.n_steps for v in ladder]} if ladder else None)
 
     def end_session(self) -> None:
         """Experimenter ends the session: final questionnaire first (if enabled), then finish."""
@@ -431,18 +460,23 @@ class SessionController(QObject):
     def _run_advice(self, run: int) -> None:
         """Rule engine now, LLM in the background; both only logged (never change the flow)."""
         adv = self.cfg.advice
-        if not (adv.rules or adv.llm):
+        use_rules = adv.rules or self.decider == "rules"      # the deciding engine always runs
+        use_llm = adv.llm or self.decider == "llm"
+        if not (use_rules or use_llm):
             return
         try:
             rule_cfg = load_rule_config(self.cfg.resolve(self.cfg.paths.rule_engine))
             points = [run_point_from_summary(s) for s in self.history.all()]
             features = build_features(points, self.condition, rule_cfg.features)
+            if self.ladder:   # only "stay" or "one level up" on the fixed ladder
+                features["merge_level"] = self.level_index
+                features["ladder_max_level"] = len(self.ladder) - 1
         except Exception as exc:  # noqa: BLE001 - advice must never disturb the session
             self._log_error("advice", f"run {run}: {exc}")
             return
-        if adv.rules:
+        if use_rules:
             self._add_advice(rules_record(run, features, rule_cfg))
-        if adv.llm and self.llm is not None:
+        if use_llm and self.llm is not None:
             ref = load_reference(self.cfg.resolve(self.cfg.paths.reference))
             args = (self.llm, self.templates, features, ref, adv.reference_group, rule_cfg, run)
             self._advice_pending += 1
@@ -450,11 +484,13 @@ class SessionController(QObject):
 
     def _advice_done(self, res: Optional[dict], error: Optional[str]) -> None:
         self._advice_pending = max(0, self._advice_pending - 1)
-        if error is not None or res is None:
+        if error is None and res is not None:
+            self._add_llm_record(res["call"])
+            self._add_advice(res["record"])
+        else:
             self._log_error("advice", error or "no result")
-            return
-        self._add_llm_record(res["call"])
-        self._add_advice(res["record"])
+        if self.auto:
+            self._try_decide()     # the LLM decider's answer may be what the waiting screen waits for
 
     def _add_advice(self, rec: AdviceRecord) -> None:
         self.advice.append(rec)
@@ -567,6 +603,9 @@ class SessionController(QObject):
     def _on_saved_continue(self) -> None:
         if self.state != State.SAVED:
             return
+        if self.auto:
+            self._auto_decide()
+            return
         self._transition(State.FEEDBACK, {"repetition": self.repetition})
         self.window.assess.start(self.current_set.settings, self.cfg.feedback.difficulty_options)
         self.window.show_page(self.window.assess)
@@ -675,6 +714,60 @@ class SessionController(QObject):
     def _on_change_continue(self) -> None:
         if self.state == State.CHANGE_NOTICE:
             self._start_run(detail={"after": "applied"})
+
+    # --- automatic level changes (decider rules / llm) -------------------------------------------
+    def _auto_decide(self) -> None:
+        """Waiting screen until the decider's answer for this repetition is there (rules: at once)."""
+        self._decide_run = self.run
+        self._decide_after = time.monotonic() + self.cfg.loop.analysing_min_display_s
+        self._transition(State.ANALYSING, {"decider": self.decider, "run": self.run, "level": self.level_index})
+        self.window.analysing.show_analysing(self.condition, auto=True)
+        self.window.show_page(self.window.analysing)
+        self._try_decide()
+
+    def _decider_record(self, run: int) -> Optional[AdviceRecord]:
+        return next((a for a in reversed(self.advice) if a.run == run and a.engine == self.decider), None)
+
+    def _try_decide(self) -> None:
+        if self.state != State.ANALYSING or self._decide_run is None:
+            return
+        rec = self._decider_record(self._decide_run)
+        if rec is None and self.decider == "llm" and self._advice_pending > 0:
+            QTimer.singleShot(100, self._try_decide)          # LLM call still running
+            return
+        remaining = self._decide_after - time.monotonic()
+        if remaining > 0:                                     # same minimum waiting time in both groups
+            QTimer.singleShot(int(remaining * 1000) + 1, self._try_decide)
+            return
+        run, self._decide_run = self._decide_run, None
+        self._apply_auto(run, rec)
+
+    def _apply_auto(self, run: int, rec: Optional[AdviceRecord]) -> None:
+        res = rec.result if rec is not None and rec.valid else None
+        old, top = self.current_set, len(self.ladder) - 1
+        detail = {"decider": self.decider, "run": run, "valid": bool(rec is not None and rec.valid),
+                  "action": res.action if res else None, "confidence": res.confidence if res else None,
+                  "reason": res.reason if res else ("; ".join(rec.errors) if rec else "no decision available"),
+                  "level": self.level_index, "max_level": top}
+        if res is None or not res.adapt_now or res.action != "merge" or self.level_index >= top:
+            self._decision("auto_keep", old.version_level, None, detail)
+            self._start_run(detail={"after": "auto_keep"})
+            return
+        self.level_index += 1
+        new = self.ladder[self.level_index]
+        detail["level"] = self.level_index
+        self._decision("auto_change", old.version_level, new.version_level, detail)
+        items = describe_change(old.settings, new.settings)
+        level_up = None
+        if self._gamified(new) and new.settings.merge_level > old.settings.merge_level:
+            level_up = t("change_notice.level_up", level=t(f"player.level.{new.settings.merge_level}"))
+        self._set_version(new)
+        self._transition(State.CHANGE_NOTICE, {"version": new.version_level, "level": self.level_index,
+                                               "decider": self.decider,
+                                               "settings": new.settings.model_dump(mode="json")})
+        self.window.change_notice.show_notice(t("change_notice.auto_message"), items or [t("changes.none")],
+                                              level_up, auto=True)
+        self.window.show_page(self.window.change_notice)
 
     # --- post survey ---------------------------------------------------------------------------
     def _on_survey(self, answers: dict) -> None:

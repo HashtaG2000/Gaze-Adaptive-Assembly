@@ -170,7 +170,7 @@ Reference images are made in **Enrichments → Reference images**: take a photo 
 
 - **Click-through:** gaze `mouse`, LLM `mock`, camera `mock`, checker `mock`, and `--windowed`. The mock camera "photographs" the reference image; `camera.mock_error_every_n` simulates assembly errors.
 - **Fake tracker:** gaze `mock` starts a fake GP3 TCP server on port 4343. To run it on its own: `.venv\Scripts\python -m app.gaze.mock_server --port 4343 --rate 60`.
-- **Automated tests** (headless, no hardware, no network): `.venv\Scripts\python -m pytest -q`. Last run: **180 passed**. They cover:
+- **Automated tests** (headless, no hardware, no network): `.venv\Scripts\python -m pytest -q`. Last run: **187 passed**. They cover:
   - a requested change is applied right away (no trial run), hidden elements leave blank space
   - LLM plan and generation, and time-only stripping
   - the full loop and intake validation
@@ -181,9 +181,30 @@ Reference images are made in **Enrichments → Reference images**: take a photo 
   - break tests (path traversal, hostile file names, corrupt files, HTML injection)
   - that every text key used in the code exists
   - shadow advice: features, rules, strict validation of the LLM answer, logging after every repetition
+  - the Decider switch: rules / llm change the level automatically, invalid answers keep it, the top level stays, the group is recorded and exported
   - study export workbook, duplicate detection, prior-study read / summarize / replay, LLM dry run
 
-## 6a. Rule-based vs. LLM-based adaptation (shadow advice)
+## 6a. Rule-based vs. LLM-based adaptation
+
+### The study switch: Decider
+
+**Workspace → Live → pre-flight → Decider (study group)** sets, per participant, who changes the instructions:
+
+| Decider | What happens after each repetition |
+|---|---|
+| `participant` | The participant answers the feedback screens and asks for changes (§2). This is the earlier mode. |
+| `rules` | No feedback screens. The **rule engine** decides whether to move **one level up**; the change is applied automatically with a short notice. |
+| `llm` | The same, but the **LLM** decides (prompt `data/prompts/advice.txt`, local qwen3.5:9b or Gemini). |
+
+- **Same instructions in both groups:** the levels come from a fixed ladder built in code from the instruction set (`app/loop/ladder.py`): level 0 = one step per pick and per place, level 1 = pick and place combined, level 2 = identical parts combined. No LLM writes text, so the two groups differ only in *when* the level changes. The pre-made 4-level instruction files will replace this builder.
+- **Only "stay" or "one level up":** the deciders cannot hide content or go back. At the top level the instructions stay as they are.
+- **Same screens in both groups:** after a repetition both groups see "Checking your progress" for at least `loop.analysing_min_display_s`; the LLM group waits until the LLM has answered (about 5-20 s with qwen3.5:9b).
+- **Invalid or failed LLM answer:** the level stays; the error is logged.
+- **The other engine still runs in the background** (shadow advice below), so for every participant you also know what the other decider would have done.
+- **Logged:** `session.json` → `decider`; `decisions.jsonl` → `auto_change` / `auto_keep` with decider, action, confidence and reason. The study export has a `decider` column, groups the Summary sheet by it and marks applied decisions as `source = decider_rules` / `decider_llm`.
+- **Assign participants to groups in advance** (a written list, balanced over the instruction sets), and set the Decider before every session; the Workspace header shows it while the session runs.
+
+### Shadow advice
 
 After **every** repetition two deciders answer the same question - *should the instructions be adapted now, and how?* - from the **same features** and in the **same answer format** (`adapt_now`, `action`: none / merge / hide_text / hide_image / hide_video, `confidence`, `reason`):
 

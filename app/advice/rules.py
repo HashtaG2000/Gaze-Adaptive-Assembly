@@ -59,6 +59,9 @@ def load_rule_config(path: Path) -> RuleConfig:
 
 
 def allowed_actions(features: dict[str, Any], max_merge_level: int = 2) -> list[str]:
+    top = features.get("ladder_max_level")
+    if top is not None:    # level ladder (decider rules / llm): only "stay" or "one level up"
+        return ["none", "merge"] if features.get("merge_level", 0) < top else ["none"]
     visible = list(features.get("visible_content") or [])
     out = ["none"]
     if features.get("merge_level", 0) < max_merge_level:

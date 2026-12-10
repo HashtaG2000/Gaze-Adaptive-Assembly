@@ -54,6 +54,8 @@ def build_advice_prompt(templates: PromptTemplates, features: dict[str, Any], re
     rows = reference_rows(ref, group, features["condition"])
     payload = {"features": features, "allowed_actions": allowed, "reference": rows}
     schema = AdviceResult.model_json_schema()
+    # only the allowed actions can be generated (structured output); validate_advice checks again
+    schema["properties"]["action"]["enum"] = list(allowed)
     ref_doc = (f"{(ref or {}).get('groups', {}).get(group, {}).get('label', group)} group of an earlier study "
                f"({(ref or {}).get('task', 'different task')}); typical, not a target") if rows else "none available"
     prompt = templates.render(

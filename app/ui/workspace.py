@@ -244,7 +244,7 @@ class Workspace(QMainWindow):
         self._chip(self.pid_chip, c.choice.participant_id)
         self._chip(self.run_chip, c.run_label if c.run else "")
         cur = c.current_set
-        parts = [c.choice.condition, f"gaze {c.choice.gaze_source_name}", f"LLM {c.choice.llm_client}",
+        parts = [f"decider {c.choice.decider}", c.choice.condition, f"gaze {c.choice.gaze_source_name}", f"LLM {c.choice.llm_client}",
                  f"camera {c.camera.name}", f"checker {getattr(c.checker, 'name', 'off')}"]
         if cur is not None:
             parts.append(f"v{cur.version_level} · merge {cur.settings.merge_level} · "

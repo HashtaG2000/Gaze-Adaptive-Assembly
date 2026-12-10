@@ -32,12 +32,14 @@ class DecisionRecord(_Record):
     """decisions.jsonl
 
     continue = feedback without layout change; request = participant asked for changes;
-    applied = the requested change is active from the next repetition on
+    applied = the requested change is active from the next repetition on;
+    auto_change / auto_keep = decider "rules" or "llm" moved one level up / kept the level
+    (detail: decider, action, valid, reason)
     """
     t: float
     wall_time: datetime
     run: int
-    decision: Literal["continue", "request", "applied"]
+    decision: Literal["continue", "request", "applied", "auto_change", "auto_keep"]
     from_version: int
     to_version: Optional[int] = None
     detail: Optional[dict[str, Any]] = None
@@ -77,6 +79,9 @@ class SessionMeta(_Record):
     """session.json, written once at session start."""
     participant_id: str
     condition: Literal["gaze", "time_only"]
+    # who changes the instructions: the participant's requests (feedback screens), or automatically
+    # the rule engine / the LLM moving one pre-defined level up (rule-based vs. LLM-based study)
+    decider: Literal["participant", "rules", "llm"] = "participant"
     gaze_source: Literal["gazepoint", "mouse", "mock"]
     llm_client: Literal["gemini", "ollama", "mock"]
     instruction_set_file: str

@@ -8,7 +8,7 @@
     Steps          one row per recording x repetition x step (long format for statistics)
     Runs           one row per recording x repetition
     Adaptations    participant requests / applied changes and every shadow advice (rules, LLM)
-    Summary        mean / SD / median per condition and repetition (computed from Runs)
+    Summary        mean / SD / median per decider (study group), condition and repetition (from Runs)
     Data quality   per recording: completeness, valid gaze share, loader problems, duplicates
 
 All values are computed from the raw session logs by the app, so the workbook is reproducible:
@@ -99,11 +99,16 @@ def _adaptations(s: ArchivedSession, pid: str, cond: str) -> list[dict[str, Any]
     rows = []
     for d in s.decisions:
         det = d.detail or {}
-        rows.append({"participant": pid, "condition": cond, "run": d.run, "source": "participant",
-                     "event": d.decision, "action": det.get("direction"), "hide": "|".join(det.get("hide") or []),
+        auto = d.decision in ("auto_change", "auto_keep")      # applied decision of the rules / llm decider
+        rows.append({"participant": pid, "condition": cond, "run": d.run,
+                     "source": f"decider_{det.get('decider')}" if auto else "participant",
+                     "event": d.decision, "action": det.get("action") if auto else det.get("direction"),
+                     "hide": "|".join(det.get("hide") or []),
                      "show": "|".join(det.get("show") or []), "difficulty": det.get("difficulty"),
-                     "from_version": d.from_version, "to_version": d.to_version, "confidence": None,
-                     "valid": None, "reason": None, "latency_s": None})
+                     "from_version": d.from_version, "to_version": d.to_version,
+                     "confidence": det.get("confidence") if auto else None,
+                     "valid": det.get("valid") if auto else None,
+                     "reason": det.get("reason") if auto else None, "latency_s": None})
     for a in s.advice:
         r = a.result
         rows.append({"participant": pid, "condition": cond, "run": a.run, "source": f"advice_{a.engine}",
@@ -116,7 +121,8 @@ def _adaptations(s: ArchivedSession, pid: str, cond: str) -> list[dict[str, Any]
 
 def _participant(s: ArchivedSession, pid: str, cond: str, runs: list[dict[str, Any]]) -> dict[str, Any]:
     m = s.meta
-    row: dict[str, Any] = {"participant": pid, "folder": s.dir.name, "condition": cond,
+    row: dict[str, Any] = {"participant": pid, "folder": s.dir.name,
+                           "decider": str(m.get("decider", "participant")), "condition": cond,
                            "started": m.get("started_at"), "gaze_source": m.get("gaze_source"),
                            "llm_client": m.get("llm_client"), "gamification_at_start": m.get("gamification_at_start"),
                            "instruction_set": m.get("instruction_set_file"), "n_repetitions": len(runs)}
@@ -161,8 +167,8 @@ def _summary(runs: pd.DataFrame) -> pd.DataFrame:
     cols = ["time_s", "rel_to_first", "errors", "back_presses", *[f"share_{k}" for k in SHARES],
             "share_instructions_no_buttons", "transitions_per_step"]
     rows = []
-    for (cond, rep), g in runs.groupby(["condition", "repetition"]):
-        row: dict[str, Any] = {"condition": cond, "repetition": rep, "n": len(g)}
+    for (decider, cond, rep), g in runs.groupby(["decider", "condition", "repetition"]):
+        row: dict[str, Any] = {"decider": decider, "condition": cond, "repetition": rep, "n": len(g)}
         for c in cols:
             vals = pd.to_numeric(g[c], errors="coerce").dropna()
             row[f"{c}_mean"] = round(vals.mean(), 3) if len(vals) else None
@@ -182,7 +188,7 @@ README_ROWS = [
     ("Runs", "one row per recording x repetition, including version, merge level, hidden elements, MTM ratio"),
     ("Adaptations", "participant requests and applied changes (source participant) and every shadow advice "
                     "(source advice_rules / advice_llm) with action, confidence, validity, reason and latency"),
-    ("Summary", "mean / sd / median per condition and repetition, computed from Runs"),
+    ("Summary", "mean / sd / median per decider (study group), condition and repetition, computed from Runs"),
     ("Data quality", "repetitions, questionnaires, valid gaze share, LLM call validity, loader problems, duplicates "
                      "(identical step-time vectors in two recordings)"),
     ("Note", "values are computed from the raw logs (gaze.jsonl, events.jsonl, summaries.json, ...); re-export after "
@@ -199,11 +205,12 @@ def build_study_tables(folders: Iterable[Path]) -> tuple[dict[str, pd.DataFrame]
             skipped.append(f"{Path(folder).name}: {exc}")
             continue
         pid, cond = s.participant_id, str(s.meta.get("condition", "?"))
-        r = _runs(s, pid, cond)
-        st = _steps(s, pid, cond)
+        decider = str(s.meta.get("decider", "participant"))    # study group (older recordings: participant)
+        r = [{"decider": decider, **row} for row in _runs(s, pid, cond)]
+        st = [{"decider": decider, **row} for row in _steps(s, pid, cond)]
         runs += r
         steps += st
-        adapt += _adaptations(s, pid, cond)
+        adapt += [{"decider": decider, **row} for row in _adaptations(s, pid, cond)]
         parts.append(_participant(s, pid, cond, r))
         quality.append(_quality(s, pid, st))
     # duplicates: two recordings with the same step-time vector (a copied folder or a mix-up)

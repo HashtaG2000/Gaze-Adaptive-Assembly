@@ -19,6 +19,7 @@ from app.camera.source import CAMERA_NAMES, CameraSource, list_cameras, make_cam
 from app.gaze.source import GazeSource
 from app.i18n import t
 from app.llm.factory import CLIENT_NAMES
+from app.loop.ladder import DECIDERS
 from app.models import InstructionSet, SessionMeta
 from app.vision.clients import VISION_NAMES
 from app.ui.icons import set_button_icon
@@ -40,6 +41,7 @@ class SetupChoice:
     llm_client: str
     questionnaire: dict[str, Any] = field(default_factory=dict)
     gamification: bool = True   # gamification elements shown at session start
+    decider: str = "participant"  # participant requests | rules | llm (automatic level changes)
 
 
 SourceFactory = Callable[[str], GazeSource]
@@ -61,6 +63,9 @@ class SessionConfigBox(QWidget):
 
         self.condition = QComboBox()
         self.condition.addItems(list(CONDITIONS))
+        self.decider_combo = QComboBox()       # study group: who changes the instructions
+        for name in DECIDERS:
+            self.decider_combo.addItem(t(f"cockpit.deciders.{name}"), name)
         self.gaze_combo = QComboBox()
         self.gaze_combo.addItems(list(GAZE_SOURCES))
         self.llm_combo = QComboBox()
@@ -87,6 +92,7 @@ class SessionConfigBox(QWidget):
         form = QFormLayout()
         form.setHorizontalSpacing(14)
         form.setVerticalSpacing(8)
+        form.addRow(t("cockpit.decider"), self.decider_combo)
         form.addRow(t("cockpit.condition"), self.condition)
         form.addRow(t("cockpit.gaze_source"), self.gaze_combo)
         form.addRow(t("cockpit.llm_client"), self.llm_combo)
@@ -146,7 +152,8 @@ class SessionConfigBox(QWidget):
         return w
 
     def config(self) -> dict[str, Any]:
-        return {"condition": self.condition.currentText(), "gaze_source_name": self.gaze_combo.currentText(),
+        return {"decider": self.decider_combo.currentData(),
+                "condition": self.condition.currentText(), "gaze_source_name": self.gaze_combo.currentText(),
                 "llm_client": self.llm_combo.currentText(), "gamification": self.gamify_check.isChecked(),
                 "camera": self.camera_combo.currentText(),
                 "camera_device": max(0, self.device_combo.currentIndex()),
@@ -155,7 +162,7 @@ class SessionConfigBox(QWidget):
     def set_session_active(self, active: bool) -> None:
         """Lock the controls while a session runs; restart the source preview afterwards."""
         self._session_active = active
-        for w in (self.condition, self.gaze_combo, self.llm_combo, self.gamify_check, self.camera_combo,
+        for w in (self.decider_combo, self.condition, self.gaze_combo, self.llm_combo, self.gamify_check, self.camera_combo,
                   self.device_combo, self.checker_combo):
             w.setEnabled(not active)
         if not active and self.source is None:

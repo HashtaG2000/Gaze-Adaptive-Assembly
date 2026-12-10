@@ -68,7 +68,10 @@ class ChangeNoticeScreen(ScaledScreen):
         lay.addSpacing(24)
         lay.addLayout(buttons)
 
-    def show_notice(self, message: str, items: list[str], level_up: Optional[str] = None) -> None:
+    def show_notice(self, message: str, items: list[str], level_up: Optional[str] = None,
+                    auto: bool = False) -> None:
+        """auto = changed by the decider (rules / llm), not at the participant's request."""
+        self.header.set(t("change_notice.title"), t("change_notice.auto_subtitle" if auto else "change_notice.subtitle"))
         self.message.setText(message)
         while self.items_box.count():
             w = self.items_box.takeAt(0).widget()

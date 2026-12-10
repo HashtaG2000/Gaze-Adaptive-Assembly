@@ -92,7 +92,12 @@ class AnalysingScreen(ScaledScreen):
         self.spinner.setVisible(spinning)
         self.notice_icon.setVisible(not spinning)
 
-    def show_analysing(self, condition: str = "gaze") -> None:
+    def show_analysing(self, condition: str = "gaze", auto: bool = False) -> None:
+        """auto = the decider (rules / llm) checks the progress; no participant answers involved."""
+        if auto:
+            key = "analysing.auto_text_gaze" if condition == "gaze" else "analysing.auto_text_time_only"
+            self._set(t("analysing.auto_title"), t(key), True)
+            return
         key = "analysing.text_gaze" if condition == "gaze" else "analysing.text_time_only"
         self._set(t("analysing.title"), t(key), True)
 
