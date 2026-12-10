@@ -37,6 +37,7 @@ Participant data (`sessions/`, `logs/`, `exports/`) is excluded by `.gitignore` 
 
 | Tag | What changed |
 |---|---|
+| `v2.2.1` | **Decider switch** for the rule-based vs. LLM-based study (participant / rules / llm, automatic one-level-up changes on a fixed ladder, §6a). Fixes: USB buzzer works after clicks in the Workspace, reviews after the session are saved, tracker loss no longer counts as 0 % gaze share, closing during an LLM call keeps its answer, cooldown = 2 repetitions. Gemini removed from the menus. |
 | `v2.2` | No calibration screen and no trial run: a requested change is applied right away with a change notice. Shadow advice (rule engine vs. LLM, logged only). NASA-TLX and usage questionnaires. Study export. Tools for the earlier study and for LLM dry runs. Local LLM **qwen3.5:9b** via Ollama for both the layout calls and the step checker (see §1). |
 | `v2.1.0` | First release: participant window, Workspace, GP3 client, camera check, gamification. |
 
