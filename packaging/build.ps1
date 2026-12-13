@@ -29,7 +29,7 @@ Copy-Item data $out -Recurse -Force
 Copy-Item README.md $out -Force
 
 # the exe is a windowed app: wait for it explicitly and check its exit code
-$check = Start-Process -FilePath (Join-Path $out "GazeAdaptiveStudy.exe") -ArgumentList "--check" -Wait -PassThru -NoNewWindow
+$check = Start-Process -FilePath (Join-Path $out "GazeAdaptiveStudy.exe") -ArgumentList "--check", "--allow-missing-media" -Wait -PassThru -NoNewWindow
 if ($check.ExitCode -ne 0) { throw "the built app failed its --check (exit $($check.ExitCode))" }
 Remove-Item (Join-Path $out "logs") -Recurse -Force -ErrorAction SilentlyContinue   # log from the check
 

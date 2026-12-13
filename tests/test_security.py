@@ -24,6 +24,11 @@ def repo(tmp_path):
     cfg = load_config()
     data = tmp_path / "data"
     shutil.copytree(PROJECT_ROOT / "data", data)
+    # the tests' own set (its placeholder media are in the repo; the study media are not, see .gitignore)
+    sets = data / "instruction_sets"
+    shutil.rmtree(sets)
+    sets.mkdir()
+    shutil.copy(BASE_PATH, sets / BASE_PATH.name)
     for name in ("instruction_sets", "media", "media_catalog", "rules", "surveys"):
         rel = getattr(cfg.paths, name).relative_to("data")
         setattr(cfg.paths, name, data / rel)

@@ -24,7 +24,7 @@ Windows 10/11, 64-bit. The GP3 eye tracker needs Gazepoint Control (Windows). Ol
 options need no key (Gemini is only an optional backup, see §1).
 
 **For maintainers:** pushing a version tag builds and publishes a release automatically
-(`.github/workflows/release.yml`: tests → PyInstaller → the app's own `--check` → zip):
+(`.github/workflows/release.yml`: tests → PyInstaller → the app's own `--check --allow-missing-media` → zip; the zip from GitHub has **no study media**, copy `data/media/study/` into its `data/media/` folder):
 
 ```powershell
 git tag v2.3
@@ -278,7 +278,7 @@ Everything is computed from the raw logs, so re-exporting after excluding a reco
 The supervisor's files are kept in `media/` (not used by the app directly): `Anleitung Studie Statisch.JSON` (task A) and `Anleitung Studie Adaptiv.JSON` (task B), each with three levels, plus `images/` and `videos/`.
 
 - **Media** are imported into the media library under `data/media/study/` (`parts/` brick images, `task_a/` and `task_b/` board photos `Studie_*`, layer photos `Studie_*_Ebene_*` and videos `AV*` / `Bv*`; `unused/` the older videos `B1`-`B8` that no step uses).
-- **Not in the public repo:** `media/` (the supervisor's source files) and `data/media/study/` are in `.gitignore` (the supervisor's material is not published). On a new PC, copy both folders from the lab copy into the app folder; the instruction sets and `catalog.json` already point to them.
+- **Not in the public repo:** `media/` (the supervisor's source files) and `data/media/study/` are in `.gitignore` (the supervisor's material is not published). On a new PC, copy both folders from the lab copy into the app folder; the instruction sets and `catalog.json` already point to them. Without them `--check` fails with "media file missing" (on purpose; only the GitHub release build uses `--allow-missing-media`).
 - **Instruction sets and levels** are made by `tools/supervisor_import.py`:
 
 ```powershell
