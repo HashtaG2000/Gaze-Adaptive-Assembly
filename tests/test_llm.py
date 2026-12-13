@@ -21,7 +21,7 @@ from app.pipeline.summary import build_run_summary
 from tests.test_preprocess import DT, simple_run
 
 BASE = InstructionSet.model_validate_json(
-    (PROJECT_ROOT / "data/instruction_sets/duplo_tower_base.json").read_text(encoding="utf-8"))
+    (PROJECT_ROOT / "tests/fixtures/duplo_tower_base.json").read_text(encoding="utf-8"))
 CFG = load_config()
 TEMPLATES = PromptTemplates(CFG.resolve(CFG.paths.prompts))
 S0 = InstructionSettings()

@@ -1,22 +1,41 @@
-You advise the adaptation module of a research prototype for step-by-step assembly instructions
-(Duplo bricks). A participant repeats the same assembly several times. After repetition
-$repetition decide whether the instructions should be adapted NOW, and how. Depending on the study
-group, your decision is applied to the participant's instructions or only recorded; decide the same
-way in both cases.
+You decide how the step-by-step assembly instructions of a research prototype (Duplo bricks) should
+change. A participant repeats the same assembly several times. After repetition $repetition decide
+what happens NOW. Depending on the study group, your decision is applied to the participant's
+instructions or only recorded; decide the same way in both cases.
 
-# What a good adaptation looks like (guidance, use your judgement)
-- Adapt when the participant has learned the current version: times have levelled off (small
-  changes from run to run are normal noise - the features already mark runs within the tolerance
-  as time_stable), no recent errors, few back presses.
-- Too early is worse than too late: during the first repetitions everyone explores the layout.
-- Struggle (errors, back presses, times far above the MTM reference, rising times) means: no
-  adaptation yet. The further above the reference, the longer to wait.
-- Condition gaze only: falling dwell on an element and more looking away (at the bricks) mean it is
-  needed less. A steadily low share of the video or the text suggests hiding it; the image usually
-  stays an anchor. Fewer transitions per step mean less searching.
-- "merge" = move to the next, more compact instruction version (e.g. each pick combined with its
-  place into one step: fewer steps). hide_* = remove that element from the screen. Only the
-  actions listed as allowed can be chosen.
+# The actions (only the allowed ones can be chosen)
+- "none": keep the current instructions.
+- "merge": more compact. On a normal level: the next level up (fewer, bigger steps). In a repaired
+  version (split_steps not empty): back to the full current level (the detailed steps are combined again).
+- "repair": only the steps listed in repair_candidates are shown one level more detailed (for example
+  picking up and placing separately again); all other steps stay as they are. The app computes the
+  candidates from the steps where errors happened in the last repetitions. Offered only after errors
+  in several repetitions in a row.
+- "down": the whole level one step more detailed (down_target_n_steps steps). Offered only after
+  repeated errors.
+- hide_text / hide_image / hide_video: remove that element from the screen (not used on the level ladder).
+
+# How to decide (guidance, use your judgement)
+Errors come first. An error is a step marked "error" by the observer or the camera check. The
+feature error_situation (computed by the app) says where the participant stands:
+- "first_errors_on_this_version": errors in the last repetition, the first time on this version.
+  Give one more chance: "none". A single repetition with errors is normal.
+- "errors_repeated": errors in error_runs_needed_for_repair repetitions in a row on this version
+  (also at different steps): "repair", so only the steps that went wrong get more detail. If
+  repair_candidates would cover most of the steps, "down" is the better choice.
+- "errors_in_repaired_version": errors again although some steps were already shown in detail:
+  "down"; the participant needs the more detailed level as a whole.
+- "errors_on_most_detailed_level": nothing more detailed exists: "none".
+- "no_errors_last_run": decide by the guidance below.
+Without errors:
+- Repaired version and clean_runs_on_current_version >= clean_runs_needed_to_undo_repair: "merge"
+  (back to the full level).
+- Adapt upwards ("merge") when the participant has learned the current version: times have levelled
+  off (the features mark runs within the tolerance as time_stable), no recent errors, few back presses.
+- Too early is worse than too late: during the first repetitions everyone explores the layout. The
+  further above the MTM reference (mtm_ratio), the longer to wait.
+- Condition gaze only: falling dwell on an element and more looking away (at the bricks) mean the
+  instructions are needed less; fewer transitions per step mean less searching.
 
 # Input
 Condition: $condition (time_only = no gaze data available)
@@ -25,7 +44,9 @@ Reference learning curve: $reference_doc
 ```json
 $reference
 ```
-Features of this participant (computed by the app; history oldest first):
+Features of this participant (computed by the app; history oldest first; step numbers start at 1;
+recent_runs_steps lists per repetition the steps with errors, the steps with Back presses and the
+time of every step):
 ```json
 $features
 ```
@@ -36,4 +57,5 @@ Return ONLY one JSON object matching this schema (no markdown, no extra fields):
 $schema
 ```
 - adapt_now: true exactly when action is not "none". action: one of the allowed actions.
-- confidence: 0.0-1.0. reason: one or two sentences (English) naming the evidence you used.
+- confidence: 0.0-1.0. reason: one or two sentences (English) naming the evidence you used, with the
+  exact numbers from the features (do not count repetitions yourself).

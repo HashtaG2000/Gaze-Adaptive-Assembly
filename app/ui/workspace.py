@@ -247,8 +247,10 @@ class Workspace(QMainWindow):
         parts = [f"decider {c.choice.decider}", c.choice.condition, f"gaze {c.choice.gaze_source_name}", f"LLM {c.choice.llm_client}",
                  f"camera {c.camera.name}", f"checker {getattr(c.checker, 'name', 'off')}"]
         if cur is not None:
+            split = cur.settings.split_steps
             parts.append(f"v{cur.version_level} · merge {cur.settings.merge_level} · "
-                         f"hidden: {', '.join(cur.settings.hidden_elements) or '–'}")
+                         + (f"detailed steps {', '.join(str(i + 1) for i in split)} · " if split else "")
+                         + f"hidden: {', '.join(cur.settings.hidden_elements) or '–'}")
         if c.logger is not None:
             parts.append(str(c.logger.dir))
         self.live.status.setText("  ·  ".join(parts))

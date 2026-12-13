@@ -83,10 +83,20 @@ def test_ladder_is_built_in_code_and_identical_for_every_session():
     assert [[s.text for s in v.steps] for v in a] == [[s.text for s in v.steps] for v in b]
 
 
-def test_ladder_actions_are_stay_or_one_level_up():
+def test_ladder_actions():
+    # never hide_* on the ladder; level 0 cannot go down; repair / down only after repeated errors
     assert allowed_actions({"merge_level": 0, "ladder_max_level": 2, "visible_content": ["text", "video"]}) == \
         ["none", "merge"]
     assert allowed_actions({"merge_level": 2, "ladder_max_level": 2}) == ["none"]
+    first = {"level": 1, "ladder_max_level": 2, "repair_candidates": [3], "error_situation": "first_errors_on_this_version"}
+    assert allowed_actions(first) == ["none"]               # the first error repetition is a free chance
+    assert allowed_actions({**first, "error_situation": "errors_repeated"}) == ["none", "repair", "down"]
+    assert allowed_actions({"level": 1, "ladder_max_level": 2, "split_steps": [3], "repair_candidates": [],
+                            "error_situation": "errors_in_repaired_version"}) == ["none", "down"]
+    assert allowed_actions({"level": 1, "ladder_max_level": 2, "split_steps": [3],
+                            "error_situation": "no_errors_last_run"}) == ["none", "merge"]   # undo the repair
+    assert allowed_actions({"level": 0, "ladder_max_level": 2, "error_situation": "errors_on_most_detailed_level"}) \
+        == ["none"]                                         # never more compact right after errors
 
 
 def test_rules_decider_changes_level_automatically(auto_session, monkeypatch):

@@ -92,10 +92,9 @@ class SurveyItem(_Strict):
 
 
 class Survey(_Strict):
-    """likert: every item is rated on `scale`. usage: every item (e.g. Text, Images, Video) gets one
-    tick box per completed repetition; answers are stored as <item>_r<k> = 1 (used) / 0 (not used)."""
+    """Every item is rated on `scale`."""
     id: str = Field(pattern=ID_RE)
-    kind: Literal["likert", "usage"] = "likert"
+    kind: Literal["likert"] = "likert"
     title: str
     intro: str = ""
     scale: SurveyScale = Field(default_factory=SurveyScale)
@@ -104,8 +103,6 @@ class Survey(_Strict):
     items: list[SurveyItem] = Field(min_length=1, max_length=100)
 
     def score(self, answers: dict[str, int]) -> Optional[float]:
-        if self.kind == "usage":
-            return None
         values = [answers.get(i.id) for i in self.items]
         if any(v is None for v in values):
             return None

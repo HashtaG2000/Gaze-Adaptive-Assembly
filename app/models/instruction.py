@@ -9,7 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from app.core.files import is_safe_rel_path
 from app.models.aoi import CONTENT_ELEMENTS, HideableElement
 
-StepType = Literal["pick", "place", "pick_place", "pick_place_multi"]
+# group = several different parts in one step (e.g. "place the bricks of layer 1"; pre-made levels only)
+StepType = Literal["pick", "place", "pick_place", "pick_place_multi", "group"]
 MediaType = Literal["image", "video"]
 MediaRole = Literal["part", "position", "method"]
 
@@ -78,8 +79,8 @@ class Step(_Strict):
             raise ValueError(f"step {self.index}: pick step must not have position_ids")
         if self.type != "pick" and not self.position_ids:
             raise ValueError(f"step {self.index}: {self.type} step needs position_ids")
-        if self.type == "pick_place_multi" and self.quantity < 2:
-            raise ValueError(f"step {self.index}: pick_place_multi needs quantity >= 2")
+        if self.type in ("pick_place_multi", "group") and self.quantity < 2:
+            raise ValueError(f"step {self.index}: {self.type} needs quantity >= 2")
         if self.covers and self.covers != list(range(self.covers[0], self.covers[0] + len(self.covers))):
             raise ValueError(f"step {self.index}: covers must be consecutive base steps")
         return self
@@ -94,6 +95,16 @@ class Step(_Strict):
 class InstructionSettings(_Strict):
     merge_level: Literal[0, 1, 2] = 0
     hidden_elements: list[HideableElement] = Field(default_factory=list)
+    # Level ladder: steps of this level (0-based, numbered as in the full level) that are shown one
+    # level more detailed because the participant made errors there ("repair"). Empty = full level.
+    split_steps: list[int] = Field(default_factory=list)
+
+    @field_validator("split_steps")
+    @classmethod
+    def _sorted_unique(cls, v: list[int]) -> list[int]:
+        if any(i < 0 for i in v):
+            raise ValueError("split_steps must not be negative")
+        return sorted(set(v))
 
     @field_validator("hidden_elements")
     @classmethod

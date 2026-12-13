@@ -1,0 +1,551 @@
+{
+  "id": "duplo_task_a",
+  "title": "Duplo Task A",
+  "version_level": 0,
+  "settings": {
+    "merge_level": 0,
+    "hidden_elements": []
+  },
+  "steps": [
+    {
+      "index": 0,
+      "type": "pick",
+      "text": "Take 1 red 2x2 brick from the lit box.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/parts/Rot2x2.png",
+          "role": "part"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 5.0,
+      "part_id": "red_2x2",
+      "quantity": 1,
+      "position_ids": [],
+      "covers": [],
+      "reference_image": null
+    },
+    {
+      "index": 1,
+      "type": "place",
+      "text": "Place the brick on rows 3-4 and columns 3-4.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/task_a/Studie_A1.png",
+          "role": "position"
+        },
+        {
+          "type": "video",
+          "path": "study/task_a/AV1.mp4",
+          "role": "method"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 7.0,
+      "part_id": "red_2x2",
+      "quantity": 1,
+      "position_ids": [
+        "P01"
+      ],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A1.png"
+    },
+    {
+      "index": 2,
+      "type": "pick",
+      "text": "Take 1 blue 2x2 brick from the lit box.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/parts/Blau2x2.png",
+          "role": "part"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 5.0,
+      "part_id": "blue_2x2",
+      "quantity": 1,
+      "position_ids": [],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A1.png"
+    },
+    {
+      "index": 3,
+      "type": "place",
+      "text": "Place the brick on rows 1-2 and columns 5-6.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/task_a/Studie_A2.png",
+          "role": "position"
+        },
+        {
+          "type": "video",
+          "path": "study/task_a/AV2.mp4",
+          "role": "method"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 7.0,
+      "part_id": "blue_2x2",
+      "quantity": 1,
+      "position_ids": [
+        "P02"
+      ],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A2.png"
+    },
+    {
+      "index": 4,
+      "type": "pick",
+      "text": "Take 1 green 2x2 brick from the lit box.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/parts/Gruen2x2.png",
+          "role": "part"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 5.0,
+      "part_id": "green_2x2",
+      "quantity": 1,
+      "position_ids": [],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A2.png"
+    },
+    {
+      "index": 5,
+      "type": "place",
+      "text": "Place the brick on rows 3-4 and columns 5-6.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/task_a/Studie_A3.png",
+          "role": "position"
+        },
+        {
+          "type": "video",
+          "path": "study/task_a/AV3.mp4",
+          "role": "method"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 7.0,
+      "part_id": "green_2x2",
+      "quantity": 1,
+      "position_ids": [
+        "P03"
+      ],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A3.png"
+    },
+    {
+      "index": 6,
+      "type": "pick",
+      "text": "Take 1 blue 2x4 brick from the lit box.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/parts/Blau2x4.png",
+          "role": "part"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 5.0,
+      "part_id": "blue_2x4",
+      "quantity": 1,
+      "position_ids": [],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A3.png"
+    },
+    {
+      "index": 7,
+      "type": "place",
+      "text": "Place the brick on rows 3-6 and columns 7-8.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/task_a/Studie_A4.png",
+          "role": "position"
+        },
+        {
+          "type": "video",
+          "path": "study/task_a/AV4.mp4",
+          "role": "method"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 7.0,
+      "part_id": "blue_2x4",
+      "quantity": 1,
+      "position_ids": [
+        "P04"
+      ],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A4.png"
+    },
+    {
+      "index": 8,
+      "type": "pick",
+      "text": "Take 1 yellow 2x2 brick from the lit box.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/parts/Gelb2x2.png",
+          "role": "part"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 5.0,
+      "part_id": "yellow_2x2",
+      "quantity": 1,
+      "position_ids": [],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A4.png"
+    },
+    {
+      "index": 9,
+      "type": "place",
+      "text": "Place the brick on rows 3-4 and columns 9-10.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/task_a/Studie_A5.png",
+          "role": "position"
+        },
+        {
+          "type": "video",
+          "path": "study/task_a/AV5.mp4",
+          "role": "method"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 7.0,
+      "part_id": "yellow_2x2",
+      "quantity": 1,
+      "position_ids": [
+        "P05"
+      ],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A5.png"
+    },
+    {
+      "index": 10,
+      "type": "pick",
+      "text": "Take 1 green 2x2 brick from the lit box.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/parts/Gruen2x2.png",
+          "role": "part"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 5.0,
+      "part_id": "green_2x2",
+      "quantity": 1,
+      "position_ids": [],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A5.png"
+    },
+    {
+      "index": 11,
+      "type": "place",
+      "text": "Place the brick on rows 5-6 and columns 3-4.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/task_a/Studie_A6.png",
+          "role": "position"
+        },
+        {
+          "type": "video",
+          "path": "study/task_a/AV6.mp4",
+          "role": "method"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 7.0,
+      "part_id": "green_2x2",
+      "quantity": 1,
+      "position_ids": [
+        "P06"
+      ],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A6.png"
+    },
+    {
+      "index": 12,
+      "type": "pick",
+      "text": "Take 1 red 2x4 brick from the lit box.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/parts/Rot2x4.png",
+          "role": "part"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 5.0,
+      "part_id": "red_2x4",
+      "quantity": 1,
+      "position_ids": [],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A6.png"
+    },
+    {
+      "index": 13,
+      "type": "place",
+      "text": "Place the brick on rows 3-4 and columns 7-10.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/task_a/Studie_A7.png",
+          "role": "position"
+        },
+        {
+          "type": "video",
+          "path": "study/task_a/AV7.mp4",
+          "role": "method"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 7.0,
+      "part_id": "red_2x4",
+      "quantity": 1,
+      "position_ids": [
+        "P07"
+      ],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A7.png"
+    },
+    {
+      "index": 14,
+      "type": "pick",
+      "text": "Take 1 yellow 2x2 brick from the lit box.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/parts/Gelb2x2.png",
+          "role": "part"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 5.0,
+      "part_id": "yellow_2x2",
+      "quantity": 1,
+      "position_ids": [],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A7.png"
+    },
+    {
+      "index": 15,
+      "type": "place",
+      "text": "Place the brick on rows 3-4 and columns 3-4.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/task_a/Studie_A8.png",
+          "role": "position"
+        },
+        {
+          "type": "video",
+          "path": "study/task_a/AV8.mp4",
+          "role": "method"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 7.0,
+      "part_id": "yellow_2x2",
+      "quantity": 1,
+      "position_ids": [
+        "P08"
+      ],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A8.png"
+    },
+    {
+      "index": 16,
+      "type": "pick",
+      "text": "Take 1 green 2x4 brick from the lit box.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/parts/Gruen2x4.png",
+          "role": "part"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 5.0,
+      "part_id": "green_2x4",
+      "quantity": 1,
+      "position_ids": [],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A8.png"
+    },
+    {
+      "index": 17,
+      "type": "place",
+      "text": "Place the brick on rows 1-4 and columns 5-6.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/task_a/Studie_A9.png",
+          "role": "position"
+        },
+        {
+          "type": "video",
+          "path": "study/task_a/AV9.mp4",
+          "role": "method"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 7.0,
+      "part_id": "green_2x4",
+      "quantity": 1,
+      "position_ids": [
+        "P09"
+      ],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A9.png"
+    },
+    {
+      "index": 18,
+      "type": "pick",
+      "text": "Take 1 blue 2x2 brick from the lit box.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/parts/Blau2x2.png",
+          "role": "part"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 5.0,
+      "part_id": "blue_2x2",
+      "quantity": 1,
+      "position_ids": [],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A9.png"
+    },
+    {
+      "index": 19,
+      "type": "place",
+      "text": "Place the brick on rows 3-4 and columns 9-10.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/task_a/Studie_A10.png",
+          "role": "position"
+        },
+        {
+          "type": "video",
+          "path": "study/task_a/AV10.mp4",
+          "role": "method"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 7.0,
+      "part_id": "blue_2x2",
+      "quantity": 1,
+      "position_ids": [
+        "P10"
+      ],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A10.png"
+    },
+    {
+      "index": 20,
+      "type": "pick",
+      "text": "Take 1 yellow 2x4 brick from the lit box.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/parts/Gelb2x4.png",
+          "role": "part"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 5.0,
+      "part_id": "yellow_2x4",
+      "quantity": 1,
+      "position_ids": [],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A10.png"
+    },
+    {
+      "index": 21,
+      "type": "place",
+      "text": "Place the brick on rows 3-4 and columns 3-6.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/task_a/Studie_A11.png",
+          "role": "position"
+        },
+        {
+          "type": "video",
+          "path": "study/task_a/AV11.mp4",
+          "role": "method"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 7.0,
+      "part_id": "yellow_2x4",
+      "quantity": 1,
+      "position_ids": [
+        "P11"
+      ],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A11.png"
+    },
+    {
+      "index": 22,
+      "type": "pick",
+      "text": "Take 1 red 2x2 brick from the lit box.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/parts/Rot2x2.png",
+          "role": "part"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 5.0,
+      "part_id": "red_2x2",
+      "quantity": 1,
+      "position_ids": [],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A11.png"
+    },
+    {
+      "index": 23,
+      "type": "place",
+      "text": "Place the brick on rows 1-2 and columns 5-6.",
+      "media": [
+        {
+          "type": "image",
+          "path": "study/task_a/Studie_A12.png",
+          "role": "position"
+        },
+        {
+          "type": "video",
+          "path": "study/task_a/AV12.mp4",
+          "role": "method"
+        }
+      ],
+      "interaction": "button",
+      "expected_time_s": 7.0,
+      "part_id": "red_2x2",
+      "quantity": 1,
+      "position_ids": [
+        "P12"
+      ],
+      "covers": [],
+      "reference_image": "study/task_a/Studie_A12.png"
+    }
+  ]
+}

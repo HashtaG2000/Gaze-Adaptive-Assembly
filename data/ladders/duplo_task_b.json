@@ -1,0 +1,477 @@
+{
+  "base_id": "duplo_task_b",
+  "source": "Anleitung Studie Adaptiv.JSON",
+  "levels": [
+    {
+      "id": "duplo_task_b",
+      "title": "Duplo Task B",
+      "version_level": 1,
+      "settings": {
+        "merge_level": 0,
+        "hidden_elements": [],
+        "split_steps": []
+      },
+      "steps": [
+        {
+          "index": 0,
+          "type": "pick_place",
+          "text": "Take 1 red 2x2 brick and place it on rows 3-4 and columns 7-8.",
+          "media": [
+            {
+              "type": "image",
+              "path": "study/parts/Rot2x2.png",
+              "role": "part"
+            },
+            {
+              "type": "image",
+              "path": "study/task_b/Studie_B1.png",
+              "role": "position"
+            }
+          ],
+          "interaction": "button",
+          "expected_time_s": 10.0,
+          "part_id": "red_2x2",
+          "quantity": 1,
+          "position_ids": [
+            "P01"
+          ],
+          "covers": [
+            0,
+            1
+          ],
+          "reference_image": "study/task_b/Studie_B1.png"
+        },
+        {
+          "index": 1,
+          "type": "pick_place",
+          "text": "Take 1 yellow 2x4 brick and place it on rows 1-2 and columns 7-10.",
+          "media": [
+            {
+              "type": "image",
+              "path": "study/parts/Gelb2x4.png",
+              "role": "part"
+            },
+            {
+              "type": "image",
+              "path": "study/task_b/Studie_B2.png",
+              "role": "position"
+            }
+          ],
+          "interaction": "button",
+          "expected_time_s": 10.0,
+          "part_id": "yellow_2x4",
+          "quantity": 1,
+          "position_ids": [
+            "P02"
+          ],
+          "covers": [
+            2,
+            3
+          ],
+          "reference_image": "study/task_b/Studie_B2.png"
+        },
+        {
+          "index": 2,
+          "type": "pick_place",
+          "text": "Take 1 blue 2x2 brick and place it on rows 5-6 and columns 9-10.",
+          "media": [
+            {
+              "type": "image",
+              "path": "study/parts/Blau2x2.png",
+              "role": "part"
+            },
+            {
+              "type": "image",
+              "path": "study/task_b/Studie_B3.png",
+              "role": "position"
+            }
+          ],
+          "interaction": "button",
+          "expected_time_s": 10.0,
+          "part_id": "blue_2x2",
+          "quantity": 1,
+          "position_ids": [
+            "P03"
+          ],
+          "covers": [
+            4,
+            5
+          ],
+          "reference_image": "study/task_b/Studie_B3.png"
+        },
+        {
+          "index": 3,
+          "type": "pick_place",
+          "text": "Take 1 green 2x4 brick and place it on rows 5-6 and columns 5-8.",
+          "media": [
+            {
+              "type": "image",
+              "path": "study/parts/Gruen2x4.png",
+              "role": "part"
+            },
+            {
+              "type": "image",
+              "path": "study/task_b/Studie_B4.png",
+              "role": "position"
+            }
+          ],
+          "interaction": "button",
+          "expected_time_s": 10.0,
+          "part_id": "green_2x4",
+          "quantity": 1,
+          "position_ids": [
+            "P04"
+          ],
+          "covers": [
+            6,
+            7
+          ],
+          "reference_image": "study/task_b/Studie_B4.png"
+        },
+        {
+          "index": 4,
+          "type": "pick_place",
+          "text": "Take 1 yellow 2x2 brick and place it on rows 5-6 and columns 3-4.",
+          "media": [
+            {
+              "type": "image",
+              "path": "study/parts/Gelb2x2.png",
+              "role": "part"
+            },
+            {
+              "type": "image",
+              "path": "study/task_b/Studie_B5.png",
+              "role": "position"
+            }
+          ],
+          "interaction": "button",
+          "expected_time_s": 10.0,
+          "part_id": "yellow_2x2",
+          "quantity": 1,
+          "position_ids": [
+            "P05"
+          ],
+          "covers": [
+            8,
+            9
+          ],
+          "reference_image": "study/task_b/Studie_B5.png"
+        },
+        {
+          "index": 5,
+          "type": "pick_place",
+          "text": "Take 1 red 2x4 brick and place it on rows 1-4 and columns 7-8.",
+          "media": [
+            {
+              "type": "image",
+              "path": "study/parts/Rot2x4.png",
+              "role": "part"
+            },
+            {
+              "type": "image",
+              "path": "study/task_b/Studie_B6.png",
+              "role": "position"
+            }
+          ],
+          "interaction": "button",
+          "expected_time_s": 10.0,
+          "part_id": "red_2x4",
+          "quantity": 1,
+          "position_ids": [
+            "P06"
+          ],
+          "covers": [
+            10,
+            11
+          ],
+          "reference_image": "study/task_b/Studie_B6.png"
+        },
+        {
+          "index": 6,
+          "type": "pick_place",
+          "text": "Take 1 green 2x2 brick and place it on rows 5-6 and columns 7-8.",
+          "media": [
+            {
+              "type": "image",
+              "path": "study/parts/Gruen2x2.png",
+              "role": "part"
+            },
+            {
+              "type": "image",
+              "path": "study/task_b/Studie_B7.png",
+              "role": "position"
+            }
+          ],
+          "interaction": "button",
+          "expected_time_s": 10.0,
+          "part_id": "green_2x2",
+          "quantity": 1,
+          "position_ids": [
+            "P07"
+          ],
+          "covers": [
+            12,
+            13
+          ],
+          "reference_image": "study/task_b/Studie_B7.png"
+        },
+        {
+          "index": 7,
+          "type": "pick_place",
+          "text": "Take 1 blue 2x2 brick and place it on rows 5-6 and columns 5-6.",
+          "media": [
+            {
+              "type": "image",
+              "path": "study/parts/Blau2x2.png",
+              "role": "part"
+            },
+            {
+              "type": "image",
+              "path": "study/task_b/Studie_B8.png",
+              "role": "position"
+            }
+          ],
+          "interaction": "button",
+          "expected_time_s": 10.0,
+          "part_id": "blue_2x2",
+          "quantity": 1,
+          "position_ids": [
+            "P08"
+          ],
+          "covers": [
+            14,
+            15
+          ],
+          "reference_image": "study/task_b/Studie_B8.png"
+        },
+        {
+          "index": 8,
+          "type": "pick_place",
+          "text": "Take 1 red 2x2 brick and place it on rows 5-6 and columns 9-10.",
+          "media": [
+            {
+              "type": "image",
+              "path": "study/parts/Rot2x2.png",
+              "role": "part"
+            },
+            {
+              "type": "image",
+              "path": "study/task_b/Studie_B9.png",
+              "role": "position"
+            }
+          ],
+          "interaction": "button",
+          "expected_time_s": 10.0,
+          "part_id": "red_2x2",
+          "quantity": 1,
+          "position_ids": [
+            "P09"
+          ],
+          "covers": [
+            16,
+            17
+          ],
+          "reference_image": "study/task_b/Studie_B9.png"
+        },
+        {
+          "index": 9,
+          "type": "pick_place",
+          "text": "Take 1 blue 2x4 brick and place it on rows 1-4 and columns 7-8.",
+          "media": [
+            {
+              "type": "image",
+              "path": "study/parts/Blau2x4.png",
+              "role": "part"
+            },
+            {
+              "type": "image",
+              "path": "study/task_b/Studie_B10.png",
+              "role": "position"
+            }
+          ],
+          "interaction": "button",
+          "expected_time_s": 10.0,
+          "part_id": "blue_2x4",
+          "quantity": 1,
+          "position_ids": [
+            "P10"
+          ],
+          "covers": [
+            18,
+            19
+          ],
+          "reference_image": "study/task_b/Studie_B10.png"
+        },
+        {
+          "index": 10,
+          "type": "pick_place",
+          "text": "Take 1 yellow 2x2 brick and place it on rows 5-6 and columns 7-8.",
+          "media": [
+            {
+              "type": "image",
+              "path": "study/parts/Gelb2x2.png",
+              "role": "part"
+            },
+            {
+              "type": "image",
+              "path": "study/task_b/Studie_B11.png",
+              "role": "position"
+            }
+          ],
+          "interaction": "button",
+          "expected_time_s": 10.0,
+          "part_id": "yellow_2x2",
+          "quantity": 1,
+          "position_ids": [
+            "P11"
+          ],
+          "covers": [
+            20,
+            21
+          ],
+          "reference_image": "study/task_b/Studie_B11.png"
+        },
+        {
+          "index": 11,
+          "type": "pick_place",
+          "text": "Take 1 green 2x2 brick and place it on rows 5-6 and columns 5-6.",
+          "media": [
+            {
+              "type": "image",
+              "path": "study/parts/Gruen2x2.png",
+              "role": "part"
+            },
+            {
+              "type": "image",
+              "path": "study/task_b/Studie_B12.png",
+              "role": "position"
+            }
+          ],
+          "interaction": "button",
+          "expected_time_s": 10.0,
+          "part_id": "green_2x2",
+          "quantity": 1,
+          "position_ids": [
+            "P12"
+          ],
+          "covers": [
+            22,
+            23
+          ],
+          "reference_image": "study/task_b/Studie_B12.png"
+        }
+      ]
+    },
+    {
+      "id": "duplo_task_b",
+      "title": "Duplo Task B",
+      "version_level": 2,
+      "settings": {
+        "merge_level": 0,
+        "hidden_elements": [],
+        "split_steps": []
+      },
+      "steps": [
+        {
+          "index": 0,
+          "type": "group",
+          "text": "Take and place the bricks of layer 1.",
+          "media": [
+            {
+              "type": "image",
+              "path": "study/task_b/Studie_B_Ebene_1.png",
+              "role": "position"
+            }
+          ],
+          "interaction": "button",
+          "expected_time_s": 50.0,
+          "part_id": "layer_1",
+          "quantity": 5,
+          "position_ids": [
+            "P01",
+            "P02",
+            "P03",
+            "P04",
+            "P05"
+          ],
+          "covers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "reference_image": "study/task_b/Studie_B_Ebene_1.png"
+        },
+        {
+          "index": 1,
+          "type": "group",
+          "text": "Take and place the bricks of layer 2.",
+          "media": [
+            {
+              "type": "image",
+              "path": "study/task_b/Studie_B_Ebene_2.png",
+              "role": "position"
+            }
+          ],
+          "interaction": "button",
+          "expected_time_s": 40.0,
+          "part_id": "layer_2",
+          "quantity": 4,
+          "position_ids": [
+            "P06",
+            "P07",
+            "P08",
+            "P09"
+          ],
+          "covers": [
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17
+          ],
+          "reference_image": "study/task_b/Studie_B_Ebene_2.png"
+        },
+        {
+          "index": 2,
+          "type": "group",
+          "text": "Take and place the bricks of layer 3.",
+          "media": [
+            {
+              "type": "image",
+              "path": "study/task_b/Studie_B_Ebene_3.png",
+              "role": "position"
+            }
+          ],
+          "interaction": "button",
+          "expected_time_s": 30.0,
+          "part_id": "layer_3",
+          "quantity": 3,
+          "position_ids": [
+            "P10",
+            "P11",
+            "P12"
+          ],
+          "covers": [
+            18,
+            19,
+            20,
+            21,
+            22,
+            23
+          ],
+          "reference_image": "study/task_b/Studie_B_Ebene_3.png"
+        }
+      ]
+    }
+  ]
+}

@@ -10,10 +10,12 @@
 Decider "rules" / "llm" (rule-based vs. LLM-based study): no feedback screens. After SAVED the
 chosen decider's answer for this repetition is applied automatically:
     SAVED -> ANALYSING (wait for the decider, at least analysing_min_display_s)
-          -> adapt: CHANGE_NOTICE (next level of the ladder is active) -> PLAYING
-          -> keep:  PLAYING (same level)
-The levels come from a fixed ladder (app/loop/ladder.py), so both groups see the same instructions;
-the other engine still runs as shadow advice. Invalid or failed decisions keep the level (logged).
+          -> change: CHANGE_NOTICE (the new version is active) -> PLAYING
+          -> keep:   PLAYING (same version)
+Changes on the fixed ladder (app/loop/ladder.py): merge (next level, or a repair undone), repair
+(only the steps with recent errors one level more detailed) and down (whole level one step more
+detailed). Both groups see the same instructions; the other engine still runs as shadow advice.
+Invalid or failed decisions keep the version (logged).
 
 The eye tracker is calibrated in Gazepoint Control before the session; the app does not calibrate.
 Shadow advice: after every repetition the rule engine and the LLM each record whether they would
@@ -36,6 +38,7 @@ from PySide6.QtCore import QCoreApplication, QEventLoop, QObject, QThread, QTime
 
 from app import clock
 from app.advice.features import build_features, run_point_from_summary
+from app.advice.levels import ladder_features
 from app.advice.llm_advice import advice_job, load_reference, rules_record
 from app.advice.rules import load_rule_config
 from app.config import DEFAULT_CONFIG_PATH, AppConfig
@@ -43,7 +46,7 @@ from app.core.repository import ContentRepository
 from app.gaze.source import GazeSource
 from app.i18n import t
 from app.llm.client import LLMClient, LLMError
-from app.loop.ladder import AUTO_DECIDERS, build_ladder
+from app.loop.ladder import AUTO_DECIDERS, level_version, make_ladder
 from app.llm.prompts import PromptTemplates, build_analysis_prompt, build_generation_prompt
 from app.llm.validate import (
     check_request, fallback_plan, structure_key, target_settings, validate_analysis, validate_generation,
@@ -223,7 +226,9 @@ class SessionController(QObject):
         self._advice_pending = 0
         # decider rules / llm: fixed level ladder, current level, decision being waited for
         self.ladder: list[InstructionSet] = []
+        self.ladder_source = ""                   # "premade" (data/ladders) or "built" (in code)
         self.level_index = 0
+        self._level_versions: dict[tuple[int, tuple[int, ...]], InstructionSet] = {}   # (level, split) -> version
         self._decide_run: Optional[int] = None
         self._decide_after = 0.0
         # gamification points (awarded once per step and run, so Back + Next cannot farm points)
@@ -297,9 +302,11 @@ class SessionController(QObject):
         if not choice.gamification:  # start without guide / badges (experimenter setting)
             base = base.model_copy(update={"settings": InstructionSettings(hidden_elements=["gamification"])})
         ladder: list[InstructionSet] = []
+        ladder_src = ""
         if choice.decider in AUTO_DECIDERS:   # built before the session folder exists (may raise)
             descriptions = {p: i.description for p, i in self.repo.catalog().by_path().items()}
-            ladder = build_ladder(base, self.templates, self.cfg.llm.max_text_chars, descriptions)
+            ladder, ladder_src = make_ladder(base, self.templates, self.cfg.llm.max_text_chars, descriptions,
+                                         self.cfg.resolve(self.cfg.paths.ladders))
         meta = SessionMeta(
             participant_id=choice.participant_id, condition=choice.condition, decider=choice.decider,
             gaze_source=choice.gaze_source_name, llm_client=choice.llm_client,
@@ -314,7 +321,8 @@ class SessionController(QObject):
             source.sample.connect(self._on_sample)
         source.sample.connect(self.logger.log_gaze)
         self.base_set = base
-        self.ladder, self.level_index = ladder, 0
+        self.ladder, self.level_index, self.ladder_source = ladder, 0, ladder_src
+        self._level_versions = {(k, ()): v for k, v in enumerate(ladder)}
         self._set_version(base)
         if not isinstance(self.camera, NoCamera):
             self.checker_service = VerificationService(self.checker, self.templates, self.cfg.verification.threshold,
@@ -322,7 +330,7 @@ class SessionController(QObject):
             self.checker_service.finished.connect(self._on_verification)
             self.checker_service.crashed.connect(lambda jid, msg: self._log_error("verification", f"{jid}: {msg}"))
         self.started.emit()
-        self._start_run(detail={"decider": choice.decider,
+        self._start_run(detail={"decider": choice.decider, "ladder_source": ladder_src,
                                 "ladder_steps": [v.n_steps for v in ladder]} if ladder else None)
 
     def end_session(self) -> None:
@@ -344,7 +352,7 @@ class SessionController(QObject):
     def _next_survey(self) -> None:
         survey = self._survey_queue[0]
         self._transition(State.SURVEY, {"survey": survey.id})
-        self.window.survey.start(survey, n_runs=self.repetition - (1 if self.player.is_active else 0))
+        self.window.survey.start(survey)
         self.window.show_page(self.window.survey)
 
     @property
@@ -487,9 +495,9 @@ class SessionController(QObject):
             rule_cfg = load_rule_config(self.cfg.resolve(self.cfg.paths.rule_engine))
             points = [run_point_from_summary(s) for s in self.history.all()]
             features = build_features(points, self.condition, rule_cfg.features)
-            if self.ladder:   # only "stay" or "one level up" on the fixed ladder
-                features["merge_level"] = self.level_index
-                features["ladder_max_level"] = len(self.ladder) - 1
+            if self.ladder:   # level ladder: per-step errors, repair candidates, ladder position
+                features.update(ladder_features(self.history.all(), self.current_set, self.level_index, self.ladder,
+                                                rule_cfg.repair, rule_cfg.max_errors_last_run))
         except Exception as exc:  # noqa: BLE001 - advice must never disturb the session
             self._log_error("advice", f"run {run}: {exc}")
             return
@@ -761,31 +769,56 @@ class SessionController(QObject):
         run, self._decide_run = self._decide_run, None
         self._apply_auto(run, rec)
 
+    def _target(self, action: str, rec: AdviceRecord) -> Optional[tuple[int, tuple[int, ...]]]:
+        """(level, split steps 0-based) the action leads to, or None if it changes nothing."""
+        level, split, top = self.level_index, tuple(self.current_set.settings.split_steps), len(self.ladder) - 1
+        if action == "merge":
+            return (level, ()) if split else ((level + 1, ()) if level < top else None)
+        if action == "down":
+            return (level - 1, ()) if level > 0 else None
+        if action == "repair" and level > 0 and not split:
+            # exactly the steps the decider was shown (computed in code from the stored errors)
+            cands = tuple(sorted(i - 1 for i in rec.features.get("repair_candidates") or []))
+            return (level, cands) if cands else None
+        return None
+
+    def _ladder_version(self, level: int, split: tuple[int, ...]) -> InstructionSet:
+        """The version for (level, split): the same object every time (one version number each)."""
+        key = (level, split)
+        if key not in self._level_versions:
+            used = [v.version_level for v in self._level_versions.values()] + [v.version_level for v in self.versions]
+            self._level_versions[key] = level_version(self.ladder, level, split, max(used) + 1)
+        return self._level_versions[key]
+
     def _apply_auto(self, run: int, rec: Optional[AdviceRecord]) -> None:
         res = rec.result if rec is not None and rec.valid else None
         old, top = self.current_set, len(self.ladder) - 1
         detail = {"decider": self.decider, "run": run, "valid": bool(rec is not None and rec.valid),
                   "action": res.action if res else None, "confidence": res.confidence if res else None,
                   "reason": res.reason if res else ("; ".join(rec.errors) if rec else "no decision available"),
-                  "level": self.level_index, "max_level": top}
-        if res is None or not res.adapt_now or res.action != "merge" or self.level_index >= top:
+                  "level": self.level_index, "max_level": top,
+                  "split_steps": [i + 1 for i in old.settings.split_steps]}
+        target = self._target(res.action, rec) if (res is not None and res.adapt_now) else None
+        if target is None:
             self._decision("auto_keep", old.version_level, None, detail)
             self._start_run(detail={"after": "auto_keep"})
             return
-        self.level_index += 1
-        new = self.ladder[self.level_index]
-        detail["level"] = self.level_index
+        level, split = target
+        new = self._ladder_version(level, split)
+        self.level_index = level
+        detail.update(level=level, split_steps=[i + 1 for i in split], n_steps=new.n_steps)
         self._decision("auto_change", old.version_level, new.version_level, detail)
         items = describe_change(old.settings, new.settings)
         level_up = None
         if self._gamified(new) and new.settings.merge_level > old.settings.merge_level:
             level_up = t("change_notice.level_up", level=t(f"player.level.{new.settings.merge_level}"))
+        message = {"repair": "change_notice.repair_message", "down": "change_notice.down_message"}.get(
+            res.action, "change_notice.auto_message")
         self._set_version(new)
-        self._transition(State.CHANGE_NOTICE, {"version": new.version_level, "level": self.level_index,
+        self._transition(State.CHANGE_NOTICE, {"version": new.version_level, "level": level, "action": res.action,
                                                "decider": self.decider,
                                                "settings": new.settings.model_dump(mode="json")})
-        self.window.change_notice.show_notice(t("change_notice.auto_message"), items or [t("changes.none")],
-                                              level_up, auto=True)
+        self.window.change_notice.show_notice(t(message), items or [t("changes.none")], level_up, auto=True)
         self.window.show_page(self.window.change_notice)
 
     # --- post survey ---------------------------------------------------------------------------

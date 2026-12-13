@@ -4,6 +4,10 @@ exports/
 logs/
 *.jsonl
 
+# --- supervisor study material (photos, videos, source JSON): not published in this public repo ---
+/media/
+/data/media/study/
+
 # --- Python / tooling ---
 .venv/
 venv/

@@ -8,8 +8,11 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-AdviceAction = Literal["none", "merge", "hide_text", "hide_image", "hide_video"]
-ADVICE_ACTIONS: tuple[str, ...] = ("none", "merge", "hide_text", "hide_image", "hide_video")
+# merge  = one step more compact (next ladder level, or a repaired version back to its full level)
+# repair = only the steps with recent errors are shown one level more detailed (level ladder only)
+# down   = the whole level one step more detailed (level ladder only)
+AdviceAction = Literal["none", "merge", "repair", "down", "hide_text", "hide_image", "hide_video"]
+ADVICE_ACTIONS: tuple[str, ...] = ("none", "merge", "repair", "down", "hide_text", "hide_image", "hide_video")
 
 
 class AdviceResult(BaseModel):

@@ -15,7 +15,7 @@ from app.core.repository import ContentRepository
 from app.models import InstructionSet, Media, MediaCatalog, RuleSet, Survey
 from app.pipeline.archive import delete_session, list_sessions, load_session
 
-BASE_PATH = PROJECT_ROOT / "data/instruction_sets/duplo_tower_base.json"
+BASE_PATH = PROJECT_ROOT / "tests/fixtures/duplo_tower_base.json"
 
 
 @pytest.fixture

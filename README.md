@@ -37,6 +37,7 @@ Participant data (`sessions/`, `logs/`, `exports/`) is excluded by `.gitignore` 
 
 | Tag | What changed |
 |---|---|
+| `v2.3` | **Study material and error repair.** The supervisor's tasks A and B (real photos and videos) as instruction sets with pre-made levels 0 / 1 / 2 (separate / combined / layers, §6f). The deciders can now also go **down**: errors in 2 repetitions in a row → only the steps with errors are shown more detailed (*repair*); errors again → the whole level one step down; 2 error-free repetitions → the repair is undone (§6a). New LLM prompt. Study export: level path in the Runs sheet. End questionnaires: usage questionnaire removed; NASA-TLX and SUS in simple English. |
 | `v2.2.3` | LLM temperature 0 (reproducible decisions in the LLM group). Restored Ollama settings that were missing from `config.yaml`: `num_ctx` 16384, `timeout_s` 300, step checker `qwen3.5:9b`. |
 | `v2.2.2` | Rule engine: the extra stable repetitions for slow participants are capped (2 normally, 3 if slower than 3× the MTM time), so the rules group is adapted with realistic times. Shadow LLM answers that arrive after the session ended are still logged. |
 | `v2.2.1` | **Decider switch** for the rule-based vs. LLM-based study (participant / rules / llm, automatic one-level-up changes on a fixed ladder, §6a). Fixes: USB buzzer works after clicks in the Workspace, reviews after the session are saved, tracker loss no longer counts as 0 % gaze share, closing during an LLM call keeps its answer, cooldown = 2 repetitions. Gemini removed from the menus. |
@@ -197,11 +198,21 @@ Reference images are made in **Enrichments → Reference images**: take a photo 
 | Decider | What happens after each repetition |
 |---|---|
 | `participant` | The participant answers the feedback screens and asks for changes (§2). This is the earlier mode. |
-| `rules` | No feedback screens. The **rule engine** decides whether to move **one level up**; the change is applied automatically with a short notice. |
+| `rules` | No feedback screens. The **rule engine** decides whether to change the level (up, repair, down, see below); the change is applied automatically with a short notice. |
 | `llm` | The same, but the **LLM** decides (prompt `data/prompts/advice.txt`, local qwen3.5:9b). |
 
-- **Same instructions in both groups:** the levels come from a fixed ladder built in code from the instruction set (`app/loop/ladder.py`): level 0 = one step per pick and per place, level 1 = pick and place combined, level 2 = identical parts combined. No LLM writes text, so the two groups differ only in *when* the level changes. The pre-made 4-level instruction files will replace this builder.
-- **Only "stay" or "one level up":** the deciders cannot hide content or go back. At the top level the instructions stay as they are.
+- **Same instructions in both groups:** the levels come from a fixed ladder (`app/loop/ladder.py`). For tasks A and B they are pre-made from the supervisor's files (`data/ladders/<set id>.json`, §6f): level 0 = pick and place as separate steps (24), level 1 = pick and place in one step (12), level 2 = one step per layer (3). A set without a ladder file gets a ladder built in code (level 1 = pick + place combined, level 2 = identical parts combined). No LLM writes text, so the two groups differ only in *when* and *in which direction* the level changes.
+- **Possible changes** (the same for both deciders; the deciders cannot hide content):
+
+| Action | What the participant gets | Offered when |
+|---|---|---|
+| `none` | the same version again | always |
+| `merge` | the next level up; in a repaired version: the full level again (the detailed steps are combined again) | after an error-free repetition, not at the top level |
+| `repair` | **only the steps with errors** are shown one level more detailed (e.g. level-1 step 3 → its pick step and its place step); all other steps stay | after errors in **2 repetitions in a row** on the current version |
+| `down` | the whole level one step more detailed | after repeated errors, or errors in a repaired version |
+
+- **Error repair, step by step:** errors in a repetition (any steps) → **one more chance** (`none`; nothing else is offered). Errors again in the next repetition (any steps, also different ones) → `repair` of the steps with errors in **both** repetitions. Errors again in the repaired version → `down` (whole level). Two error-free repetitions in the repaired version → `merge` back to the full level. An error is a step verdict "error" from the observer, a confident camera check or a review; errors are stored per base step, so they keep their meaning when the level changes. Which steps a repair splits is computed in code from these errors (`app/advice/levels.py`); the decider only chooses the action, so the same errors give the same repaired version in both groups.
+- **Cooldown:** going up needs 2 repetitions on the current version; error-based changes (repair, down) do not wait.
 - **Same screens in both groups:** after a repetition both groups see "Checking your progress" for at least `loop.analysing_min_display_s`; the LLM group waits until the LLM has answered (about 5-20 s with qwen3.5:9b).
 - **Invalid or failed LLM answer:** the level stays; the error is logged.
 - **The other engine still runs in the background** (shadow advice below), so for every participant you also know what the other decider would have done.
@@ -210,12 +221,12 @@ Reference images are made in **Enrichments → Reference images**: take a photo 
 
 ### Shadow advice
 
-After **every** repetition two deciders answer the same question - *should the instructions be adapted now, and how?* - from the **same features** and in the **same answer format** (`adapt_now`, `action`: none / merge / hide_text / hide_image / hide_video, `confidence`, `reason`):
+After **every** repetition two deciders answer the same question - *should the instructions be adapted now, and how?* - from the **same features** and in the **same answer format** (`adapt_now`, `action`: none / merge / repair / down / hide_text / hide_image / hide_video, `confidence`, `reason`):
 
 | Decider | How it decides | Where to edit |
 |---|---|---|
-| **Rule engine** | explicit thresholds: not before repetition 3, after a change at least `cooldown_runs` (2) repetitions on the new version, no errors, time stable (±10 %) for 2 repetitions (3 if slower than 3× the MTM time; never more), a content share below its threshold for 2 repetitions | `data/rules/rule_engine.json` (DRAFT) |
-| **LLM** | soft guidance plus the learning curve of the earlier study as reference | `data/prompts/advice.txt` |
+| **Rule engine** | explicit thresholds. On the ladder: errors as in the table above (`repair`: `error_runs_needed` 2, `window_runs` 2, `clean_runs_to_remerge` 2); up: not before repetition 3, at least `cooldown_runs` (2) repetitions on the version, no errors, time stable (±10 %) for 2 repetitions (3 if slower than 3× the MTM time; never more). Without a ladder also: a content share below its threshold for 2 repetitions → hide it | `data/rules/rule_engine.json` (DRAFT) |
+| **LLM** | guidance for the same situations plus the learning curve of the earlier study as reference. The app computes `error_situation` (first_errors_on_this_version / errors_repeated / errors_in_repaired_version / ...), the repair candidates and a per-step table of the last 3 repetitions (error steps, Back steps, step times), so the model does not have to count | `data/prompts/advice.txt` |
 
 Both are **logged only** (`advice.jsonl`, LLM prompt and raw answer in `llm_calls.jsonl`); the participant's flow does not change. The features are computed in code (time change vs. the previous repetition, stable flags, shares, MTM ratio, errors), so the LLM never has to do arithmetic. Gaze shares only use steps that have gaze samples; a repetition without any gaze sample has no shares (not 0 %), so tracker loss never looks like "never looked at the video". In `time_only` every gaze value is removed for both. Analytics shows when each first proposed a change; the Study export has all of them. Switch with `advice.rules` / `advice.llm` in `config.yaml`.
 
@@ -251,7 +262,7 @@ Workspace → Recordings → **Study export (all recordings)**, or `.venv\Script
 | README | what every sheet and column means |
 | Participants | one row per recording (like the earlier study's main table): `Time_<r>`, `Rel_<r>`, `Share_<aoi>_<r>`, `Instr_no_buttons_<r>`, errors, back presses, step times `D<r>_<s>`, questionnaire scores and items, first adaptation per source |
 | Steps | one row per recording × repetition × step: dwell per AOI, transitions, revisits, errors |
-| Runs | one row per recording × repetition, including version and MTM ratio |
+| Runs | one row per recording × repetition, including version, level, MTM ratio and the **level path**: `split_steps` (steps shown in detail after a repair), `error_steps`, `decision` / `decision_action` (what the decider did after the repetition) |
 | Adaptations | participant requests, applied changes and every shadow advice |
 | Summary | mean / SD / median per condition and repetition |
 | Data quality | completeness, valid gaze share, invalid LLM answers, duplicate recordings, repeated IDs |
@@ -260,7 +271,28 @@ Everything is computed from the raw logs, so re-exporting after excluding a reco
 
 ## 6e. Questionnaires at the end
 
-`post_survey.surveys` in `config.yaml` (shown in this order): **usage** - which content (text / images / video) the participant remembers using in each repetition (compare with the measured gaze); **nasa_tlx** - workload, 6 items on 1-10 (the same range as the earlier study's workload items); **sus**. All are JSON files in `data/surveys/` and are saved in `survey.json`.
+`post_survey.surveys` in `config.yaml` (shown in this order): **nasa_tlx** - workload, 6 items on 1-10 (the same range as the earlier study's workload items); **sus** - System Usability Scale, 10 items on 1-5, score 0-100. Both use **simple English wording** (e.g. "Time pressure" instead of "Temporal demand", "awkward" instead of "cumbersome", as in Bangor et al. 2008); the meaning, order and scoring of the items are unchanged. Report the wording in the thesis. The earlier *usage* questionnaire (which content was used per repetition) was removed in v2.3. All are JSON files in `data/surveys/` and are saved in `survey.json`.
+
+## 6f. Study material (the supervisor's tasks A and B)
+
+The supervisor's files are kept in `media/` (not used by the app directly): `Anleitung Studie Statisch.JSON` (task A) and `Anleitung Studie Adaptiv.JSON` (task B), each with three levels, plus `images/` and `videos/`.
+
+- **Media** are imported into the media library under `data/media/study/` (`parts/` brick images, `task_a/` and `task_b/` board photos `Studie_*`, layer photos `Studie_*_Ebene_*` and videos `AV*` / `Bv*`; `unused/` the older videos `B1`-`B8` that no step uses).
+- **Not in the public repo:** `media/` (the supervisor's source files) and `data/media/study/` are in `.gitignore` (the supervisor's material is not published). On a new PC, copy both folders from the lab copy into the app folder; the instruction sets and `catalog.json` already point to them.
+- **Instruction sets and levels** are made by `tools/supervisor_import.py`:
+
+```powershell
+.venv\Scripts\python -m tools.supervisor_import            # compare with the existing files
+.venv\Scripts\python -m tools.supervisor_import --write    # write missing files (--overwrite: replace)
+```
+
+| App level | Supervisor | File | Steps | Media per step |
+|---|---|---|---|---|
+| 0 | Level 1 | `data/instruction_sets/duplo_task_a.json` / `_b` | 24: take brick, place brick | brick image; board photo + video |
+| 1 | Level 2 | `data/ladders/duplo_task_a.json` / `_b` (`levels[0]`) | 12: take and place one brick | brick image + board photo |
+| 2 | Level 3 | same file (`levels[1]`) | 3: one layer each | layer photo |
+
+Texts are translated 1:1 to English; expected times are the supervisor's. The final "Fertig" step is left out (the app has its own end screen; its image is missing). Corrected errors of the source, each checked against the board photo: task B step 8 columns 5-6 (Level 1 said 3-4), task B step 10 columns 7-8 (typo "7-80"), task A step 9 green (Level 2 said yellow). The board photos are also the reference images of the camera check (the purple frame marks the new brick).
 
 ## 7. Session output
 
@@ -289,8 +321,9 @@ Writes are atomic, and the loader tolerates damaged records and older session fo
 | Every user-visible text | `data/locale/en.json` |
 | Colours, fonts, chart palette, icons | `data/theme.json` |
 | Instruction sets, media library, reference images, LLM rules | Workspace → **Enrichments** (stored as JSON under `data/`) |
+| Pre-made levels of an instruction set | `data/ladders/<set id>.json` (made with `tools/supervisor_import.py`, §6f) |
 | LLM prompt wording (layout and step check) | `data/prompts/*.txt` |
-| Final questionnaire | `data/surveys/sus.json` |
+| End questionnaires (NASA-TLX, SUS) | `data/surveys/nasa_tlx.json`, `data/surveys/sus.json` |
 
 ## 9. Security and robustness
 
@@ -316,7 +349,7 @@ The script runs the tests first. It then builds `dist\GazeAdaptiveStudy\GazeAdap
 - **Camera position:** mount the USB camera so it sees the whole board from above. Take the reference images from exactly that position, and check the photos in Live during a pilot run.
 - **Step checker:** `qwen3.5:9b` was only tested on rendered reference images. Take a few real photos with the study camera (with hands, glare, slightly off angles) and run a pilot. Review its checks and look at the agreement shown in Visualizations → Camera checks. Adjust `verification.threshold` if needed.
 - **Eye tracker:** calibrate in Gazepoint Control before every participant and select the participant's monitor there.
-- **Rules and prompts:** `analysis_rules.json` and `rule_engine.json` are marked **DRAFT**.
+- **Rules and prompts:** `analysis_rules.json` and `rule_engine.json` are marked **DRAFT**. The new advice prompt was checked with qwen3.5:9b on 5 typical situations (first errors, repeated errors, errors in a repaired version, repaired + clean, stable): same action as the rule engine in all 5. The model's reason text can quote numbers wrongly; the applied steps always come from the app.
 - **Ollama session:** click through one full session with `ollama` for the LLM and the step checker. Each call was tested on its own, not yet in a full session in the UI.
 - **Monitor:** set `screen.monitor_index` to the tracked monitor.
 

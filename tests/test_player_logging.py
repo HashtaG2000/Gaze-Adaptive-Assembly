@@ -11,7 +11,7 @@ from app.models import GazeSample, InstructionSet, SessionMeta, StepEvent
 from app.pipeline.logger import SessionLogger
 from app.ui.player_screen import PlayerScreen
 
-BASE_SET = PROJECT_ROOT / "data/instruction_sets/duplo_tower_base.json"
+BASE_SET = PROJECT_ROOT / "tests/fixtures/duplo_tower_base.json"
 
 
 @pytest.fixture
