@@ -104,7 +104,7 @@ def _features(history, current, level):
                        version_level=s.version_level, merge_level=s.settings.merge_level,
                        expected_s=s.totals.total_expected_s, errors=s.totals.total_observer_errors)
               for s in history]
-    f = build_features(points, "time_only", FeatureConfig())
+    f = build_features(points, "gaze", FeatureConfig())
     f.update(ladder_features(history, current, level, LADDER, RepairConfig()))
     return f
 

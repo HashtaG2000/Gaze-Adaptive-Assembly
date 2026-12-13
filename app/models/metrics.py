@@ -22,7 +22,7 @@ class StepMetrics(BaseModel):
     back_presses: int = Field(default=0, ge=0)
     observer_errors: int = Field(default=0, ge=0)     # steps the observer marked "error"
     observer_correct: int = Field(default=0, ge=0)    # steps the observer marked "correct"
-    # --- gaze fields (stripped in the time_only condition) ---
+    # --- gaze fields ---
     dwell_pct: dict[str, float] = Field(default_factory=dict)  # AOI -> percent, incl. off_screen/invalid
     first_aoi: Optional[str] = None
     transitions: list[str] = Field(default_factory=list)       # AOI visit sequence, duplicates collapsed
@@ -30,7 +30,7 @@ class StepMetrics(BaseModel):
     n_valid_samples: int = Field(default=0, ge=0)
 
 
-# StepMetrics fields removed before sending to the LLM in the time_only condition.
+# StepMetrics gaze fields (used by the export and the tests).
 GAZE_METRIC_FIELDS: tuple[str, ...] = (
     "dwell_pct", "first_aoi", "transitions", "revisit_count", "n_valid_samples",
 )

@@ -29,7 +29,7 @@ from app.i18n import t
 from app.loop.controller import SessionController, State
 from app.ui.downloads_page import DownloadsPage
 from app.ui.enrichments import EnrichmentsPage
-from app.ui.icons import Chip, IconTile, icon
+from app.ui.icons import LOGOS, Chip, IconTile, LogoTile, icon, logo
 from app.ui.live_page import LivePage
 from app.ui.recordings_page import RecordingsPage
 from app.ui.style import C, cockpit_stylesheet
@@ -51,10 +51,11 @@ class Workspace(QMainWindow):
         self._connections: list = []
         self._preview_camera = preview_camera or (lambda: None)
         self.setWindowTitle(t("app.researcher_window"))
+        self.setWindowIcon(logo("workspace"))
         self.resize(1480, 940)
 
         # --- header -------------------------------------------------------------------------
-        tile = IconTile("cockpit", "#ffffff", "icon_tile")
+        tile = LogoTile("workspace") if "workspace" in LOGOS else IconTile("cockpit", "#ffffff", "icon_tile")
         t1 = QLabel(t("cockpit.title"))
         t1.setObjectName("app_title")
         t2 = QLabel(t("cockpit.subtitle"))

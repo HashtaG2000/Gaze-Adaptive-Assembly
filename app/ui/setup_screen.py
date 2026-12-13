@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Optional, get_args
+from typing import Any, Callable, Optional
 
 from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
@@ -20,17 +20,18 @@ from app.gaze.source import GazeSource
 from app.i18n import t
 from app.llm.factory import CLIENT_NAMES
 from app.loop.ladder import DECIDERS
-from app.models import InstructionSet, SessionMeta
+from app.models import InstructionSet
 from app.vision.clients import VISION_NAMES
 from app.ui.icons import set_button_icon
 from app.ui.style import C
 from app.ui.workspace_widgets import section_label
 
-CONDITIONS: tuple[str, ...] = get_args(SessionMeta.model_fields["condition"].annotation) or ("gaze", "time_only")
 GAZE_SOURCES: tuple[str, ...] = ("mouse", "gazepoint", "mock")
 # Gemini (online, Google servers) is not offered for the study: everything runs locally (mock / Ollama).
 # The client code stays as a backup; to offer it again, remove it from MENU_HIDDEN.
-MENU_HIDDEN: tuple[str, ...] = ("gemini",)
+# Decider "participant" (feedback screens, the earlier design) is not a study group; the code stays.
+MENU_HIDDEN: tuple[str, ...] = ("gemini", "participant")
+MENU_DECIDERS: tuple[str, ...] = tuple(n for n in DECIDERS if n not in MENU_HIDDEN)
 LLM_CLIENTS: tuple[str, ...] = tuple(n for n in CLIENT_NAMES if n not in MENU_HIDDEN)
 CHECKERS: tuple[str, ...] = tuple(n for n in VISION_NAMES if n not in MENU_HIDDEN)
 
@@ -40,7 +41,7 @@ class SetupChoice:
     participant_id: str
     instruction_set_path: Path
     instruction_set: InstructionSet
-    condition: str
+    condition: str              # always "gaze" (recorded in session.json and the export)
     gaze_source_name: str
     llm_client: str
     questionnaire: dict[str, Any] = field(default_factory=dict)
@@ -65,10 +66,8 @@ class SessionConfigBox(QWidget):
         self._camera_error = ""
         self._session_active = False
 
-        self.condition = QComboBox()
-        self.condition.addItems(list(CONDITIONS))
         self.decider_combo = QComboBox()       # study group: who changes the instructions
-        for name in DECIDERS:
+        for name in MENU_DECIDERS:
             self.decider_combo.addItem(t(f"cockpit.deciders.{name}"), name)
         self.gaze_combo = QComboBox()
         self.gaze_combo.addItems(list(GAZE_SOURCES))
@@ -97,7 +96,6 @@ class SessionConfigBox(QWidget):
         form.setHorizontalSpacing(14)
         form.setVerticalSpacing(8)
         form.addRow(t("cockpit.decider"), self.decider_combo)
-        form.addRow(t("cockpit.condition"), self.condition)
         form.addRow(t("cockpit.gaze_source"), self.gaze_combo)
         form.addRow(t("cockpit.llm_client"), self.llm_combo)
         cam_row = QHBoxLayout()
@@ -157,7 +155,7 @@ class SessionConfigBox(QWidget):
 
     def config(self) -> dict[str, Any]:
         return {"decider": self.decider_combo.currentData(),
-                "condition": self.condition.currentText(), "gaze_source_name": self.gaze_combo.currentText(),
+                "condition": "gaze", "gaze_source_name": self.gaze_combo.currentText(),
                 "llm_client": self.llm_combo.currentText(), "gamification": self.gamify_check.isChecked(),
                 "camera": self.camera_combo.currentText(),
                 "camera_device": max(0, self.device_combo.currentIndex()),
@@ -166,7 +164,7 @@ class SessionConfigBox(QWidget):
     def set_session_active(self, active: bool) -> None:
         """Lock the controls while a session runs; restart the source preview afterwards."""
         self._session_active = active
-        for w in (self.decider_combo, self.condition, self.gaze_combo, self.llm_combo, self.gamify_check, self.camera_combo,
+        for w in (self.decider_combo, self.gaze_combo, self.llm_combo, self.gamify_check, self.camera_combo,
                   self.device_combo, self.checker_combo):
             w.setEnabled(not active)
         if not active and self.source is None:

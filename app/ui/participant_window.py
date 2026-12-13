@@ -27,6 +27,7 @@ from app.models import InstructionSet
 from app.ui.analysing_screen import AnalysingScreen
 from app.ui.assessment_screen import AssessmentScreen
 from app.ui.change_notice_screen import ChangeNoticeScreen
+from app.ui.icons import logo
 from app.ui.intake_screen import IntakeScreen
 from app.ui.player_screen import PlayerScreen
 from app.ui.saved_screen import SavedScreen
@@ -89,6 +90,7 @@ class ParticipantWindow(QStackedWidget):
         super().__init__(parent)
         self.cfg = cfg
         self.setWindowTitle(t("app.participant_window"))
+        self.setWindowIcon(logo("participant"))
         self.intake = IntakeScreen(cfg, sets, id_exists)
         self.player = PlayerScreen(cfg, media_root or cfg.resolve(cfg.paths.media))
         self.saved = SavedScreen()

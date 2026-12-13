@@ -12,7 +12,7 @@ from app.config import PROJECT_ROOT, load_config
 from app.gaze.source import GazeSource
 from app.llm.mock_client import MockLLMClient, mock_generation
 from app.loop.controller import SessionController, State
-from app.models import GAZE_METRIC_FIELDS, GazeSample, InstructionSet
+from app.models import GazeSample, InstructionSet
 from app.pipeline.archive import participant_exists
 from app.pipeline.export import export_session
 from app.ui.participant_window import ParticipantWindow
@@ -243,19 +243,15 @@ def test_invalid_analysis_uses_fallback_and_failed_generation_keeps_version(sess
     assert len(gens) == 2 and not any(c.validation.ok for c in gens)   # one retry, then give up
 
 
-def test_feedback_every_n_and_time_only(session):
+def test_feedback_every_n(session):
     llm = ScriptedLLM([1])
-    ctl, win, src = session(llm, condition="time_only", every_n=2)
+    ctl, win, src = session(llm, every_n=2)
     play(ctl, win, src)
     assert ctl.state == State.PLAYING and ctl.repetition == 2       # no feedback after repetition 1
     play(ctl, win, src)
     assess(win, "compress")
     wait_until(lambda: ctl.state == State.CHANGE_NOTICE)
-    payload = llm.calls[0][2]
-    dumped = json.dumps(payload["run_summaries"])
-    for f in GAZE_METRIC_FIELDS:
-        assert f'"{f}"' not in dumped
-    assert "eye-tracking" not in win.analysing.subtitle.text()
+    assert len(llm.calls[0][2]["run_summaries"]) == 2
 
 
 def test_identical_version_is_reused(session):

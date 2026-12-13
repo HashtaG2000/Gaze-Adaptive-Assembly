@@ -81,8 +81,7 @@ def build_analysis_prompt(
     allowed = payload["allowed_target_merge_levels"]
     if allowed:
         schema["properties"]["target_merge_level"]["enum"] = list(allowed)
-    data_doc = templates.get("fields_timing") + "\n" + templates.get(
-        "fields_gaze" if condition == "gaze" else "fields_time_only")
+    data_doc = templates.get("fields_timing") + "\n" + templates.get("fields_gaze")
     prompt = templates.render(
         "analysis", rules=rules, condition=condition, data_doc=data_doc,
         difficulty=request.difficulty or "not given", direction=request.direction,

@@ -1,4 +1,5 @@
-"""Icons for the whole app, from the QtAwesome icon pack (Font Awesome 6 Solid; fa5 for outlines).
+"""Icons for the whole app, from the QtAwesome icon pack (Font Awesome 6 Solid; fa5 for outlines),
+and the two window logos (data/theme.json -> logos: participant = eye, workspace = analysis).
 
 Use the names in ICONS (semantic keys) rather than raw Font Awesome names, so the icon set can be
 changed in one place. Widgets here rescale their icons with the (window-scaled) text size.
@@ -43,6 +44,7 @@ ICONS = {
     "chevron_down": "fa6s.chevron-down", "chevron_right": "fa6s.chevron-right",
     "camera": "fa6s.camera",
 }
+LOGOS: dict[str, str] = {}      # name -> absolute file path (data/theme.json -> logos, relative to data/)
 
 
 def _load_overrides() -> None:
@@ -56,6 +58,12 @@ def _load_overrides() -> None:
             for k, v in (data.get("icons") or {}).items():
                 if isinstance(k, str) and isinstance(v, str) and v.count(".") == 1:
                     ICONS[k] = v
+            root = (PROJECT_ROOT / "data").resolve()
+            for k, v in (data.get("logos") or {}).items():
+                if isinstance(k, str) and isinstance(v, str):
+                    f = (root / v).resolve()
+                    if f.is_relative_to(root) and f.is_file():
+                        LOGOS[k] = str(f)
     except (OSError, ValueError, ImportError):
         pass
 
@@ -75,6 +83,31 @@ def icon(key: str, color: str, disabled: Optional[str] = None) -> QIcon:
 
 def pixmap(key: str, color: str, px: int) -> QPixmap:
     return icon(key, color).pixmap(QSize(px, px))
+
+
+def logo(name: str) -> QIcon:
+    """Window logo ("participant" / "workspace"); an empty icon if the file is missing."""
+    path = LOGOS.get(name)
+    return QIcon(path) if path else QIcon()
+
+
+class LogoTile(QLabel):
+    """A window logo on a white rounded tile (size set by the stylesheet, object name logo_tile)."""
+
+    def __init__(self, name: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("logo_tile")
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._source = QPixmap(LOGOS.get(name, ""))
+        self._px = 0
+
+    def resizeEvent(self, e) -> None:
+        super().resizeEvent(e)
+        px = max(10, min(self.width(), self.height()) - 6)
+        if px != self._px and not self._source.isNull():
+            self._px = px
+            self.setPixmap(self._source.scaled(px, px, Qt.AspectRatioMode.KeepAspectRatio,
+                                               Qt.TransformationMode.SmoothTransformation))
 
 
 @functools.lru_cache(maxsize=64)

@@ -40,6 +40,7 @@ from app.gaze.source import GazeSource  # noqa: E402
 from app.llm.factory import make_llm_client  # noqa: E402
 from app.loop.controller import SessionController  # noqa: E402
 from app.pipeline.archive import participant_exists  # noqa: E402
+from app.ui.icons import logo  # noqa: E402
 from app.ui.participant_window import ParticipantWindow  # noqa: E402
 from app.ui.workspace import Workspace  # noqa: E402
 from app.ui.setup_screen import SessionConfigBox  # noqa: E402
@@ -202,7 +203,14 @@ def main(argv: list[str]) -> int:
     if args.check:
         return check(cfg, repo, args.allow_missing_media)
 
+    if sys.platform == "win32":     # own taskbar entry, so Windows shows the app's window logos (not Python's)
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("thowl.gaze_adaptive_study")
+        except (AttributeError, OSError):
+            pass
     app = QApplication(argv)
+    app.setWindowIcon(logo("workspace"))   # default for the researcher's windows and dialogs
     app.setApplicationName(cfg.app.name)
     app.setApplicationVersion(cfg.app.version)
     install_exception_hooks()

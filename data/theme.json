@@ -1,4 +1,5 @@
 {
+  "logos": {"participant": "icons/participant.png", "workspace": "icons/workspace.png"},
   "fonts": {"family": "Segoe UI", "mono": "Consolas"},
   "colors": {
     "slate_50": "#f8fafc", "slate_100": "#f1f5f9", "slate_200": "#e2e8f0", "slate_300": "#cbd5e1",

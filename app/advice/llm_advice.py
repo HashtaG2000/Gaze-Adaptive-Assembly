@@ -35,15 +35,14 @@ def load_reference(path: Path) -> Optional[dict]:
 
 
 def reference_rows(ref: Optional[dict], group: str, condition: str) -> list[dict[str, Any]]:
-    """Typical learning curve per repetition from the earlier study (gaze shares only for `gaze`)."""
+    """Typical learning curve per repetition from the earlier study."""
     g = (ref or {}).get("groups", {}).get(group)
     if not g:
         return []
     rows = []
     for r in g.get("runs", []):
         row: dict[str, Any] = {"repetition": r["run"], "rel_to_first_run_median": r.get("rel_time_median")}
-        if condition == "gaze":
-            row["share_pct_mean"] = {k: v.get("mean") for k, v in (r.get("share_pct") or {}).items()}
+        row["share_pct_mean"] = {k: v.get("mean") for k, v in (r.get("share_pct") or {}).items()}
         rows.append(row)
     return rows
 

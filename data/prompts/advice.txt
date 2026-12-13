@@ -38,7 +38,7 @@ Without errors:
   instructions are needed less; fewer transitions per step mean less searching.
 
 # Input
-Condition: $condition (time_only = no gaze data available)
+Condition: $condition
 Allowed actions now: $allowed
 Reference learning curve: $reference_doc
 ```json

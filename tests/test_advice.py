@@ -44,11 +44,9 @@ def test_features_label_stability_and_low_shares():
     assert f["history"][1]["change_vs_previous_pct"] == -40.0 and f["history"][4]["rel_to_first_run"] == 0.467
 
 
-def test_time_only_strips_every_gaze_value():
-    f = build_features(pts([300, 180, 170], [sh(), sh(), sh()]), "time_only", FC)
-    dumped = json.dumps(f)
-    for key in ("share_pct", "transitions_per_step", "low_share_runs", "low_share_threshold_pct"):
-        assert key not in dumped
+def test_gaze_is_the_only_condition():
+    with pytest.raises(ValueError):
+        build_features(pts([300, 180, 170]), "time_only", FC)   # time_only was removed
 
 
 def test_version_change_resets_stability():
@@ -67,18 +65,18 @@ def test_rules_order_too_early_errors_hide_merge():
     assert "error" in decide(errs, cfg).reason
     low_video = build_features(pts([300, 200, 150], [sh(video=20), sh(video=8), sh(video=6)]), "gaze", FC)
     assert decide(low_video, cfg).action == "hide_video"
-    stable = build_features(pts([300, 180, 150, 145, 143]), "time_only", FC)
+    stable = build_features(pts([300, 180, 150, 145, 143]), "gaze", FC)
     res = decide(stable, cfg)
     assert res.adapt_now and res.action == "merge" and res.confidence == 1.0
 
 
 def test_rules_wait_longer_far_above_mtm_and_never_hide_last_content():
     cfg = RuleConfig()
-    f = build_features(pts([300, 180, 150, 145, 143], expected=60.0), "time_only", FC)   # ratio 2.4: no extra
+    f = build_features(pts([300, 180, 150, 145, 143], expected=60.0), "gaze", FC)   # ratio 2.4: no extra
     assert needed_stable_runs(f, cfg) == 2 and decide(f, cfg).action == "merge"
-    f = build_features(pts([300, 180, 150, 145, 143], expected=40.0), "time_only", FC)   # ratio 3.6: +1
+    f = build_features(pts([300, 180, 150, 145, 143], expected=40.0), "gaze", FC)   # ratio 3.6: +1
     assert needed_stable_runs(f, cfg) == 3 and decide(f, cfg).action == "none"
-    f = build_features(pts([300, 180, 150, 145, 143, 142], expected=16.0), "time_only", FC)   # ratio 8.9: capped
+    f = build_features(pts([300, 180, 150, 145, 143, 142], expected=16.0), "gaze", FC)   # ratio 8.9: capped
     assert needed_stable_runs(f, cfg) == 3 and decide(f, cfg).action == "merge"
     only_video = build_features(pts([300, 200, 150], [sh(video=5)] * 3, hidden=[["text", "image"]] * 3), "gaze", FC)
     assert allowed_actions(only_video) == ["none", "merge"]
@@ -87,9 +85,9 @@ def test_rules_wait_longer_far_above_mtm_and_never_hide_last_content():
 
 def test_cooldown_after_a_change():
     cfg = RuleConfig()                                       # cooldown_runs = 2
-    f = build_features(pts([300, 180, 150, 145, 143, 80], levels=[0, 0, 0, 0, 0, 1]), "time_only", FC)
+    f = build_features(pts([300, 180, 150, 145, 143, 80], levels=[0, 0, 0, 0, 0, 1]), "gaze", FC)
     assert "cooldown" in decide(f, cfg).reason               # 1st repetition on the new version
-    f = build_features(pts([300, 180, 150, 145, 143, 80, 79], levels=[0, 0, 0, 0, 0, 1, 1]), "time_only", FC)
+    f = build_features(pts([300, 180, 150, 145, 143, 80, 79], levels=[0, 0, 0, 0, 0, 1, 1]), "gaze", FC)
     assert "cooldown" not in decide(f, cfg).reason           # 2nd repetition: cooldown is over
 
 
@@ -158,13 +156,6 @@ def test_shadow_advice_is_logged_after_every_repetition(session, tmp_path):
     ctl.wait_for_tasks(5000)
     archived = load_session(ctl.logger.dir)
     assert len(archived.advice) == 8
-
-
-def test_time_only_advice_sees_no_gaze(session, tmp_path):
-    cfg = make_cfg(tmp_path)
-    ctl, win, src = session(ScriptedLLM([]), condition="time_only", cfg=cfg)
-    play(ctl, win, src)
-    assert ctl.advice and "share_pct" not in json.dumps(ctl.advice[0].features)
 
 
 # --- study export ---------------------------------------------------------------------------------
