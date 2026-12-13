@@ -16,6 +16,7 @@ class StepMetrics(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     step_index: int = Field(ge=0)
+    covers: list[int] = Field(default_factory=list)   # base steps this step stands for (empty = [step_index])
     duration_s: float = Field(ge=0)
     duration_vs_expected_ratio: float = Field(ge=0)
     back_presses: int = Field(default=0, ge=0)

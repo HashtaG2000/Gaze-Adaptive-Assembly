@@ -97,10 +97,9 @@ gamification:
 post_survey:
   enabled: true
   # questionnaires at the end, in this order (data/surveys/<id>.json):
-  #   usage     which content (text / images / video) the participant remembers using per repetition
   #   nasa_tlx  workload, 6 items (scale 1-10, as the workload items of the earlier study)
   #   sus       System Usability Scale
-  surveys: [usage, nasa_tlx, sus]
+  surveys: [nasa_tlx, sus]
 
 ui:
   pixmap_cache_size: 64
@@ -190,6 +189,7 @@ verification:
 
 paths:
   instruction_sets: "data/instruction_sets"
+  ladders: "data/ladders" # pre-made levels per base set (<set id>.json, tools/supervisor_import.py)
   media: "data/media"
   media_catalog: "data/media/catalog.json"
   rules: "data/rules/analysis_rules.json"

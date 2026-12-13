@@ -577,7 +577,8 @@ class SessionTabs(QTabWidget):
 
     def add_version(self, v: InstructionSet) -> None:
         s = v.settings
-        self.ver_list.addItem(f"v{v.version_level}: merge {s.merge_level}, hidden [{', '.join(s.hidden_elements)}], "
+        split = f", detailed steps [{', '.join(str(i + 1) for i in s.split_steps)}]" if s.split_steps else ""
+        self.ver_list.addItem(f"v{v.version_level}: merge {s.merge_level}{split}, hidden [{', '.join(s.hidden_elements)}], "
                               f"{v.n_steps} steps")
         self.ver_list.setCurrentRow(self.ver_list.count() - 1)
 

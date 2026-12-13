@@ -183,7 +183,7 @@ def test_study_export_workbook(session, tmp_path):
     p = pd.read_excel(xlsx, sheet_name="Participants")
     row = p.iloc[0]
     for col in ("Time_1", "Time_2", "Rel_2", "Share_text_1", "Instr_no_buttons_1", "D1_1", "D2_8",
-                "sus_score", "nasa_tlx_score", "usage.usage_text_r1", "rules_first_run"):
+                "sus_score", "nasa_tlx_score", "rules_first_run"):
         assert col in p.columns, col
     assert row["participant"] == "STUDY01" and row["sus_score"] == 50.0 and row["nasa_tlx_score"] == 4.0
     assert row["Rel_1"] == 1.0 if row["Time_1"] > 0 else pd.isna(row["Rel_1"])   # scripted runs take ~0 s

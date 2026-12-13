@@ -33,7 +33,7 @@ def amap():
 @pytest.fixture(scope="module")
 def iset():
     return InstructionSet.model_validate_json(
-        (PROJECT_ROOT / "data/instruction_sets/duplo_tower_base.json").read_text(encoding="utf-8"))
+        (PROJECT_ROOT / "tests/fixtures/duplo_tower_base.json").read_text(encoding="utf-8"))
 
 
 def samples_from(t0: float, labels: list[str]) -> list[GazeSample]:

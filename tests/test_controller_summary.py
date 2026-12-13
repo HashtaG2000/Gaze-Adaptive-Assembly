@@ -10,7 +10,7 @@ from app.llm.mock_client import MockLLMClient
 from app.ui.participant_window import ParticipantWindow
 from app.ui.setup_screen import SetupChoice
 
-BASE_SET = PROJECT_ROOT / "data/instruction_sets/duplo_tower_base.json"
+BASE_SET = PROJECT_ROOT / "tests/fixtures/duplo_tower_base.json"
 TEXT = (960 / 1920, 200 / 1080)
 IMAGE = (500 / 1920, 600 / 1080)
 

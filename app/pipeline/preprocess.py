@@ -127,6 +127,7 @@ def compute_step_metrics(
         seq = visit_sequence(st, sl, min_visit_ms / 1000.0)
         out.append(StepMetrics(
             step_index=step.index,
+            covers=step.covered(),
             duration_s=round(duration, 3),
             duration_vs_expected_ratio=round(duration / step.expected_time_s, 3),
             back_presses=backs.get(step.index, 0),

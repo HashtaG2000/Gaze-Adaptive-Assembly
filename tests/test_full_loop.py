@@ -18,7 +18,7 @@ from app.pipeline.export import export_session
 from app.ui.participant_window import ParticipantWindow
 from app.ui.setup_screen import SetupChoice
 
-BASE_PATH = PROJECT_ROOT / "data/instruction_sets/duplo_tower_base.json"
+BASE_PATH = PROJECT_ROOT / "tests/fixtures/duplo_tower_base.json"
 BASE = InstructionSet.model_validate_json(BASE_PATH.read_text(encoding="utf-8"))
 POINTS = [(960 / 1920, 200 / 1080), (500 / 1920, 600 / 1080), (1400 / 1920, 600 / 1080), (0.5, 1.3)]
 CONFIG = {"condition": "gaze", "gaze_source_name": "mouse", "llm_client": "mock", "gamification": True}
@@ -151,11 +151,9 @@ def notice(ctl, win):
 
 
 def finish_survey(win):
-    """Every questionnaire: usage rows tick repetition 1 only, rating items take option 4."""
+    """Every questionnaire: every item takes option 4."""
     s = win.survey
     while win.currentWidget() is s:
-        for _, row in s.usage_rows:
-            row.cards[0].click()
         for _, item in s.items:
             item.group.button(3).click()    # "Agree" (SUS) / 4 (NASA-TLX)
         s.btn_next.click()
@@ -342,19 +340,12 @@ def test_end_session_shows_survey_then_complete(session):
     play(ctl, win, src)
     ctl.end_session()
     assert ctl.state == State.SURVEY and win.currentWidget() is win.survey
-    usage = win.survey
-    assert usage.survey.id == "usage" and len(usage.usage_rows) == 3
-    assert len(usage.usage_rows[0][1].cards) == 1                  # one box per completed repetition
-    assert usage.btn_next.isEnabled()                              # "not used" is a valid answer
-    usage.btn_next.click()                                         # nothing ticked
     assert win.survey.survey.id == "nasa_tlx" and not win.survey.btn_next.isEnabled()
     finish_survey(win)
     assert ctl.state == State.ENDED and win.currentWidget() is win.complete
     surveys = json.loads((ctl.logger.dir / "survey.json").read_text(encoding="utf-8"))["surveys"]
     by_id = {r["survey_id"]: r for r in surveys}
-    assert list(by_id) == ["usage", "nasa_tlx", "sus"]
-    assert by_id["usage"]["answers"] == {"usage_text_r1": 0, "usage_image_r1": 0, "usage_video_r1": 0}
-    assert by_id["usage"]["score"] is None
+    assert list(by_id) == ["nasa_tlx", "sus"]
     assert len(by_id["nasa_tlx"]["answers"]) == 6 and by_id["nasa_tlx"]["score"] == 4.0
     assert len(by_id["sus"]["answers"]) == 10 and by_id["sus"]["score"] == 50.0
     assert ctl.survey.survey_id == "sus" and ctl.logger.closed

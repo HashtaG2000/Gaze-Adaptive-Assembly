@@ -143,17 +143,21 @@
     "continue": "Continue",
     "level_up": "Level up: {level} unlocked",
     "auto_subtitle": "Based on your progress",
-    "auto_message": "You are doing well, so your instructions are now more compact. Here is what has changed."
+    "auto_message": "You are doing well, so your instructions are now more compact. Here is what has changed.",
+    "repair_message": "A few steps were tricky, so they are now shown in more detail. Here is what has changed.",
+    "down_message": "Let's take it step by step: your instructions are now more detailed again. Here is what has changed."
   },
   "changes": {
     "merge_up": {
-      "1": "Picking up and placing a brick are now combined into one step where you are confident.",
-      "2": "Identical bricks in a row are now combined into one step (e.g. “Take 2 …”) with fewer pictures."
+      "1": "Picking up and placing a brick are now combined into one step.",
+      "2": "Several bricks are now combined into one step, with fewer pictures."
     },
     "merge_down": {
-      "1": "Identical bricks are shown one by one again.",
+      "1": "Steps with several bricks are shown brick by brick again.",
       "0": "Picking up and placing are shown as separate steps again."
     },
+    "split": "The steps where something went wrong are now shown in more detail.",
+    "unsplit": "The detailed steps are combined again.",
     "texts": "The instruction texts have been rewritten for you.",
     "hide": {
       "text": "The instruction text is now hidden.",
@@ -171,7 +175,6 @@
   },
   "survey": {
     "page": "Page {page} of {pages}",
-    "repetition": "Repetition {n}",
     "next": "Next",
     "back": "Back",
     "submit": "Submit"

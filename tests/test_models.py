@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from app.config import PROJECT_ROOT, load_config
 from app.models import AnalysisResult, InstructionSet, InstructionSettings, Step
 
-BASE_SET = PROJECT_ROOT / "data/instruction_sets/duplo_tower_base.json"
+BASE_SET = PROJECT_ROOT / "tests/fixtures/duplo_tower_base.json"
 
 
 def _base() -> dict:

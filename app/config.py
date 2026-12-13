@@ -141,7 +141,7 @@ class GamificationConfig(_Strict):
 class PostSurveyConfig(_Strict):
     enabled: bool = True
     # shown one after another at the end (data/surveys/<id>.json)
-    surveys: list[str] = Field(default_factory=lambda: ["usage", "nasa_tlx", "sus"], min_length=1)
+    surveys: list[str] = Field(default_factory=lambda: ["nasa_tlx", "sus"], min_length=1)
 
     @field_validator("surveys")
     @classmethod
@@ -256,6 +256,7 @@ class LoggingConfig(_Strict):
 
 class PathsConfig(_Strict):
     instruction_sets: Path
+    ladders: Path = Path("data/ladders")     # pre-made levels per base set (decider rules / llm)
     media: Path
     media_catalog: Path
     rules: Path

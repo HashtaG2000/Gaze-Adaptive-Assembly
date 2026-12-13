@@ -54,13 +54,19 @@ def _first_adaptation(s: ArchivedSession) -> dict[str, Any]:
 
 def _runs(s: ArchivedSession, pid: str, cond: str) -> list[dict[str, Any]]:
     rows, first = [], None
+    auto = {d.run: d for d in s.decisions if d.decision in ("auto_change", "auto_keep")}   # level path
     for summ in s.history.all():
         p = run_point_from_summary(summ)
         first = first or p.total_s or None
         sh = p.shares or {}
+        dec = auto.get(summ.run)
         rows.append({
             "participant": pid, "condition": cond, "run": summ.run, "repetition": summ.repetition,
             "version_level": summ.version_level, "merge_level": summ.settings.merge_level,
+            "split_steps": "|".join(str(i + 1) for i in summ.settings.split_steps),
+            "error_steps": "|".join(str(m.step_index + 1) for m in summ.steps if m.observer_errors),
+            "decision": dec.decision if dec else None,
+            "decision_action": (dec.detail or {}).get("action") if dec else None,
             "hidden": "|".join(summ.settings.hidden_elements), "n_steps": len(summ.steps),
             "time_s": round(p.total_s, 3), "rel_to_first": round(p.total_s / first, 4) if first else None,
             "expected_s": summ.totals.total_expected_s,
@@ -185,7 +191,10 @@ README_ROWS = [
                      "first_applied_run / rules_first_run / llm_first_run = first adaptation per source"),
     ("Steps", "one row per recording x repetition x step; dwell_<aoi> = % of the step's samples, transitions = AOI visit "
               "order (repeats collapsed), revisits = returns to an AOI, errors = final verified errors"),
-    ("Runs", "one row per recording x repetition, including version, merge level, hidden elements, MTM ratio"),
+    ("Runs", "one row per recording x repetition, including version, merge level (= ladder level), hidden elements, "
+             "MTM ratio; level path: split_steps = steps of the level shown in more detail after errors (repair), "
+             "error_steps = steps with a verified error, decision / decision_action = what the decider did after "
+             "this repetition (auto_keep, or auto_change with merge / repair / down)"),
     ("Adaptations", "participant requests and applied changes (source participant) and every shadow advice "
                     "(source advice_rules / advice_llm) with action, confidence, validity, reason and latency"),
     ("Summary", "mean / sd / median per decider (study group), condition and repetition, computed from Runs"),

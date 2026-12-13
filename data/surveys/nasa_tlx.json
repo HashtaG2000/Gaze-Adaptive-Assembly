@@ -1,17 +1,17 @@
 {
   "id": "nasa_tlx",
-  "title": "How demanding was the task?",
-  "intro": "Rate each question from 1 to 10. There are no right or wrong answers.",
+  "title": "How hard was the task?",
+  "intro": "Answer each question with a number from 1 to 10. There are no right or wrong answers.",
   "scale": {"min": 1, "max": 10, "labels": {"1": "Very low", "10": "Very high"}},
   "items_per_page": 3,
   "scoring": "mean",
   "items": [
-    {"id": "tlx_mental", "text": "Mental demand: how mentally demanding was the task?"},
-    {"id": "tlx_physical", "text": "Physical demand: how physically demanding was the task?"},
-    {"id": "tlx_temporal", "text": "Temporal demand: how hurried or rushed was the pace of the task?"},
-    {"id": "tlx_performance", "text": "Performance: how successful were you in accomplishing what you were asked to do?",
+    {"id": "tlx_mental", "text": "Thinking: how much did you have to think and concentrate?"},
+    {"id": "tlx_physical", "text": "Body: how much physical work did the task need?"},
+    {"id": "tlx_temporal", "text": "Time pressure: how rushed did you feel?"},
+    {"id": "tlx_performance", "text": "Success: how well did you do what you were asked to do?",
      "labels": {"1": "Perfect", "10": "Failure"}},
-    {"id": "tlx_effort", "text": "Effort: how hard did you have to work to accomplish your level of performance?"},
-    {"id": "tlx_frustration", "text": "Frustration: how insecure, discouraged, irritated, stressed and annoyed were you?"}
+    {"id": "tlx_effort", "text": "Effort: how hard did you have to work to do this well?"},
+    {"id": "tlx_frustration", "text": "Frustration: how stressed, annoyed or unsure did you feel?"}
   ]
 }

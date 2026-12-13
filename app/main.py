@@ -92,6 +92,15 @@ def check(cfg: AppConfig, repo: ContentRepository) -> int:
         for err in e.errors:
             print(f"    {err}")
         ok &= e.ok
+        if e.iset is not None:     # pre-made levels for the rules / llm deciders
+            from app.loop.ladder import load_premade
+            try:
+                levels = load_premade(e.iset, cfg.resolve(cfg.paths.ladders))
+            except Exception as exc:  # noqa: BLE001 - reported, not raised
+                print(f"    ladder: PROBLEMS: {exc}")
+                ok = False
+            else:
+                print(f"    ladder: {'pre-made, steps per level ' + str([v.n_steps for v in levels]) if levels else 'none (built in code for rules / llm)'}")
     catalog = repo.catalog()
     missing = [i.path for i in catalog.items if repo.media_file(i.path) is None]
     print(f"Media catalog: {len(catalog.items)} entries, missing files: {missing or 'none'}")

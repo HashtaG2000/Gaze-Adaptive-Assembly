@@ -120,6 +120,830 @@
       "tags": [
         "placeholder"
       ]
+    },
+    {
+      "id": "part_red_2x2",
+      "type": "image",
+      "path": "study/parts/Rot2x2.png",
+      "role": "part",
+      "description": "Rendered image of one red 2x2 Duplo brick (the part to pick). Supervisor part no. 107.",
+      "tags": [
+        "study",
+        "part"
+      ]
+    },
+    {
+      "id": "part_red_2x4",
+      "type": "image",
+      "path": "study/parts/Rot2x4.png",
+      "role": "part",
+      "description": "Rendered image of one red 2x4 Duplo brick (the part to pick). Supervisor part no. 111.",
+      "tags": [
+        "study",
+        "part"
+      ]
+    },
+    {
+      "id": "part_yellow_2x2",
+      "type": "image",
+      "path": "study/parts/Gelb2x2.png",
+      "role": "part",
+      "description": "Rendered image of one yellow 2x2 Duplo brick (the part to pick). Supervisor part no. 105.",
+      "tags": [
+        "study",
+        "part"
+      ]
+    },
+    {
+      "id": "part_yellow_2x4",
+      "type": "image",
+      "path": "study/parts/Gelb2x4.png",
+      "role": "part",
+      "description": "Rendered image of one yellow 2x4 Duplo brick (the part to pick). Supervisor part no. 109.",
+      "tags": [
+        "study",
+        "part"
+      ]
+    },
+    {
+      "id": "part_blue_2x2",
+      "type": "image",
+      "path": "study/parts/Blau2x2.png",
+      "role": "part",
+      "description": "Rendered image of one blue 2x2 Duplo brick (the part to pick). Supervisor part no. 106.",
+      "tags": [
+        "study",
+        "part"
+      ]
+    },
+    {
+      "id": "part_blue_2x4",
+      "type": "image",
+      "path": "study/parts/Blau2x4.png",
+      "role": "part",
+      "description": "Rendered image of one blue 2x4 Duplo brick (the part to pick). Supervisor part no. 110.",
+      "tags": [
+        "study",
+        "part"
+      ]
+    },
+    {
+      "id": "part_green_2x2",
+      "type": "image",
+      "path": "study/parts/Gruen2x2.png",
+      "role": "part",
+      "description": "Rendered image of one green 2x2 Duplo brick (the part to pick). Supervisor part no. 104.",
+      "tags": [
+        "study",
+        "part"
+      ]
+    },
+    {
+      "id": "part_green_2x4",
+      "type": "image",
+      "path": "study/parts/Gruen2x4.png",
+      "role": "part",
+      "description": "Rendered image of one green 2x4 Duplo brick (the part to pick). Supervisor part no. 108.",
+      "tags": [
+        "study",
+        "part"
+      ]
+    },
+    {
+      "id": "a_pos_01",
+      "type": "image",
+      "path": "study/task_a/Studie_A1.png",
+      "role": "position",
+      "description": "Task A, step 1: top-view photo of the board (rows 1-6, columns 1-12); the red 2x2 brick at rows 3-4, columns 3-4 is framed in purple.",
+      "tags": [
+        "study",
+        "task_A",
+        "position"
+      ]
+    },
+    {
+      "id": "a_vid_01",
+      "type": "video",
+      "path": "study/task_a/AV1.mp4",
+      "role": "method",
+      "description": "Task A, step 1: top-view video, a hand places the red 2x2 brick at rows 3-4, columns 3-4.",
+      "tags": [
+        "study",
+        "task_A",
+        "method"
+      ]
+    },
+    {
+      "id": "a_pos_02",
+      "type": "image",
+      "path": "study/task_a/Studie_A2.png",
+      "role": "position",
+      "description": "Task A, step 2: top-view photo of the board (rows 1-6, columns 1-12); the blue 2x2 brick at rows 1-2, columns 5-6 is framed in purple.",
+      "tags": [
+        "study",
+        "task_A",
+        "position"
+      ]
+    },
+    {
+      "id": "a_vid_02",
+      "type": "video",
+      "path": "study/task_a/AV2.mp4",
+      "role": "method",
+      "description": "Task A, step 2: top-view video, a hand places the blue 2x2 brick at rows 1-2, columns 5-6.",
+      "tags": [
+        "study",
+        "task_A",
+        "method"
+      ]
+    },
+    {
+      "id": "a_pos_03",
+      "type": "image",
+      "path": "study/task_a/Studie_A3.png",
+      "role": "position",
+      "description": "Task A, step 3: top-view photo of the board (rows 1-6, columns 1-12); the green 2x2 brick at rows 3-4, columns 5-6 is framed in purple.",
+      "tags": [
+        "study",
+        "task_A",
+        "position"
+      ]
+    },
+    {
+      "id": "a_vid_03",
+      "type": "video",
+      "path": "study/task_a/AV3.mp4",
+      "role": "method",
+      "description": "Task A, step 3: top-view video, a hand places the green 2x2 brick at rows 3-4, columns 5-6.",
+      "tags": [
+        "study",
+        "task_A",
+        "method"
+      ]
+    },
+    {
+      "id": "a_pos_04",
+      "type": "image",
+      "path": "study/task_a/Studie_A4.png",
+      "role": "position",
+      "description": "Task A, step 4: top-view photo of the board (rows 1-6, columns 1-12); the blue 2x4 brick at rows 3-6, columns 7-8 is framed in purple.",
+      "tags": [
+        "study",
+        "task_A",
+        "position"
+      ]
+    },
+    {
+      "id": "a_vid_04",
+      "type": "video",
+      "path": "study/task_a/AV4.mp4",
+      "role": "method",
+      "description": "Task A, step 4: top-view video, a hand places the blue 2x4 brick at rows 3-6, columns 7-8.",
+      "tags": [
+        "study",
+        "task_A",
+        "method"
+      ]
+    },
+    {
+      "id": "a_pos_05",
+      "type": "image",
+      "path": "study/task_a/Studie_A5.png",
+      "role": "position",
+      "description": "Task A, step 5: top-view photo of the board (rows 1-6, columns 1-12); the yellow 2x2 brick at rows 3-4, columns 9-10 is framed in purple.",
+      "tags": [
+        "study",
+        "task_A",
+        "position"
+      ]
+    },
+    {
+      "id": "a_vid_05",
+      "type": "video",
+      "path": "study/task_a/AV5.mp4",
+      "role": "method",
+      "description": "Task A, step 5: top-view video, a hand places the yellow 2x2 brick at rows 3-4, columns 9-10.",
+      "tags": [
+        "study",
+        "task_A",
+        "method"
+      ]
+    },
+    {
+      "id": "a_pos_06",
+      "type": "image",
+      "path": "study/task_a/Studie_A6.png",
+      "role": "position",
+      "description": "Task A, step 6: top-view photo of the board (rows 1-6, columns 1-12); the green 2x2 brick at rows 5-6, columns 3-4 is framed in purple.",
+      "tags": [
+        "study",
+        "task_A",
+        "position"
+      ]
+    },
+    {
+      "id": "a_vid_06",
+      "type": "video",
+      "path": "study/task_a/AV6.mp4",
+      "role": "method",
+      "description": "Task A, step 6: top-view video, a hand places the green 2x2 brick at rows 5-6, columns 3-4.",
+      "tags": [
+        "study",
+        "task_A",
+        "method"
+      ]
+    },
+    {
+      "id": "a_pos_07",
+      "type": "image",
+      "path": "study/task_a/Studie_A7.png",
+      "role": "position",
+      "description": "Task A, step 7: top-view photo of the board (rows 1-6, columns 1-12); the red 2x4 brick at rows 3-4, columns 7-10 is framed in purple.",
+      "tags": [
+        "study",
+        "task_A",
+        "position"
+      ]
+    },
+    {
+      "id": "a_vid_07",
+      "type": "video",
+      "path": "study/task_a/AV7.mp4",
+      "role": "method",
+      "description": "Task A, step 7: top-view video, a hand places the red 2x4 brick at rows 3-4, columns 7-10.",
+      "tags": [
+        "study",
+        "task_A",
+        "method"
+      ]
+    },
+    {
+      "id": "a_pos_08",
+      "type": "image",
+      "path": "study/task_a/Studie_A8.png",
+      "role": "position",
+      "description": "Task A, step 8: top-view photo of the board (rows 1-6, columns 1-12); the yellow 2x2 brick at rows 3-4, columns 3-4 is framed in purple.",
+      "tags": [
+        "study",
+        "task_A",
+        "position"
+      ]
+    },
+    {
+      "id": "a_vid_08",
+      "type": "video",
+      "path": "study/task_a/AV8.mp4",
+      "role": "method",
+      "description": "Task A, step 8: top-view video, a hand places the yellow 2x2 brick at rows 3-4, columns 3-4.",
+      "tags": [
+        "study",
+        "task_A",
+        "method"
+      ]
+    },
+    {
+      "id": "a_pos_09",
+      "type": "image",
+      "path": "study/task_a/Studie_A9.png",
+      "role": "position",
+      "description": "Task A, step 9: top-view photo of the board (rows 1-6, columns 1-12); the green 2x4 brick at rows 1-4, columns 5-6 is framed in purple.",
+      "tags": [
+        "study",
+        "task_A",
+        "position"
+      ]
+    },
+    {
+      "id": "a_vid_09",
+      "type": "video",
+      "path": "study/task_a/AV9.mp4",
+      "role": "method",
+      "description": "Task A, step 9: top-view video, a hand places the green 2x4 brick at rows 1-4, columns 5-6.",
+      "tags": [
+        "study",
+        "task_A",
+        "method"
+      ]
+    },
+    {
+      "id": "a_pos_10",
+      "type": "image",
+      "path": "study/task_a/Studie_A10.png",
+      "role": "position",
+      "description": "Task A, step 10: top-view photo of the board (rows 1-6, columns 1-12); the blue 2x2 brick at rows 3-4, columns 9-10 is framed in purple.",
+      "tags": [
+        "study",
+        "task_A",
+        "position"
+      ]
+    },
+    {
+      "id": "a_vid_10",
+      "type": "video",
+      "path": "study/task_a/AV10.mp4",
+      "role": "method",
+      "description": "Task A, step 10: top-view video, a hand places the blue 2x2 brick at rows 3-4, columns 9-10.",
+      "tags": [
+        "study",
+        "task_A",
+        "method"
+      ]
+    },
+    {
+      "id": "a_pos_11",
+      "type": "image",
+      "path": "study/task_a/Studie_A11.png",
+      "role": "position",
+      "description": "Task A, step 11: top-view photo of the board (rows 1-6, columns 1-12); the yellow 2x4 brick at rows 3-4, columns 3-6 is framed in purple.",
+      "tags": [
+        "study",
+        "task_A",
+        "position"
+      ]
+    },
+    {
+      "id": "a_vid_11",
+      "type": "video",
+      "path": "study/task_a/AV11.mp4",
+      "role": "method",
+      "description": "Task A, step 11: top-view video, a hand places the yellow 2x4 brick at rows 3-4, columns 3-6.",
+      "tags": [
+        "study",
+        "task_A",
+        "method"
+      ]
+    },
+    {
+      "id": "a_pos_12",
+      "type": "image",
+      "path": "study/task_a/Studie_A12.png",
+      "role": "position",
+      "description": "Task A, step 12: top-view photo of the board (rows 1-6, columns 1-12); the red 2x2 brick at rows 1-2, columns 5-6 is framed in purple.",
+      "tags": [
+        "study",
+        "task_A",
+        "position"
+      ]
+    },
+    {
+      "id": "a_vid_12",
+      "type": "video",
+      "path": "study/task_a/AV12.mp4",
+      "role": "method",
+      "description": "Task A, step 12: top-view video, a hand places the red 2x2 brick at rows 1-2, columns 5-6.",
+      "tags": [
+        "study",
+        "task_A",
+        "method"
+      ]
+    },
+    {
+      "id": "a_layer_1",
+      "type": "image",
+      "path": "study/task_a/Studie_A_Ebene_1.png",
+      "role": "position",
+      "description": "Task A, layer 1 of 3: top-view photo of the board with all bricks up to layer 1.",
+      "tags": [
+        "study",
+        "task_A",
+        "layer"
+      ]
+    },
+    {
+      "id": "a_layer_2",
+      "type": "image",
+      "path": "study/task_a/Studie_A_Ebene_2.png",
+      "role": "position",
+      "description": "Task A, layer 2 of 3: top-view photo of the board with all bricks up to layer 2.",
+      "tags": [
+        "study",
+        "task_A",
+        "layer"
+      ]
+    },
+    {
+      "id": "a_layer_3",
+      "type": "image",
+      "path": "study/task_a/Studie_A_Ebene_3.png",
+      "role": "position",
+      "description": "Task A, layer 3 of 3: top-view photo of the board with all bricks up to layer 3.",
+      "tags": [
+        "study",
+        "task_A",
+        "layer"
+      ]
+    },
+    {
+      "id": "b_pos_01",
+      "type": "image",
+      "path": "study/task_b/Studie_B1.png",
+      "role": "position",
+      "description": "Task B, step 1: top-view photo of the board (rows 1-6, columns 1-12); the red 2x2 brick at rows 3-4, columns 7-8 is framed in purple.",
+      "tags": [
+        "study",
+        "task_B",
+        "position"
+      ]
+    },
+    {
+      "id": "b_vid_01",
+      "type": "video",
+      "path": "study/task_b/Bv1.mp4",
+      "role": "method",
+      "description": "Task B, step 1: top-view video, a hand places the red 2x2 brick at rows 3-4, columns 7-8.",
+      "tags": [
+        "study",
+        "task_B",
+        "method"
+      ]
+    },
+    {
+      "id": "b_pos_02",
+      "type": "image",
+      "path": "study/task_b/Studie_B2.png",
+      "role": "position",
+      "description": "Task B, step 2: top-view photo of the board (rows 1-6, columns 1-12); the yellow 2x4 brick at rows 1-2, columns 7-10 is framed in purple.",
+      "tags": [
+        "study",
+        "task_B",
+        "position"
+      ]
+    },
+    {
+      "id": "b_vid_02",
+      "type": "video",
+      "path": "study/task_b/Bv2.mp4",
+      "role": "method",
+      "description": "Task B, step 2: top-view video, a hand places the yellow 2x4 brick at rows 1-2, columns 7-10.",
+      "tags": [
+        "study",
+        "task_B",
+        "method"
+      ]
+    },
+    {
+      "id": "b_pos_03",
+      "type": "image",
+      "path": "study/task_b/Studie_B3.png",
+      "role": "position",
+      "description": "Task B, step 3: top-view photo of the board (rows 1-6, columns 1-12); the blue 2x2 brick at rows 5-6, columns 9-10 is framed in purple.",
+      "tags": [
+        "study",
+        "task_B",
+        "position"
+      ]
+    },
+    {
+      "id": "b_vid_03",
+      "type": "video",
+      "path": "study/task_b/Bv3.mp4",
+      "role": "method",
+      "description": "Task B, step 3: top-view video, a hand places the blue 2x2 brick at rows 5-6, columns 9-10.",
+      "tags": [
+        "study",
+        "task_B",
+        "method"
+      ]
+    },
+    {
+      "id": "b_pos_04",
+      "type": "image",
+      "path": "study/task_b/Studie_B4.png",
+      "role": "position",
+      "description": "Task B, step 4: top-view photo of the board (rows 1-6, columns 1-12); the green 2x4 brick at rows 5-6, columns 5-8 is framed in purple.",
+      "tags": [
+        "study",
+        "task_B",
+        "position"
+      ]
+    },
+    {
+      "id": "b_vid_04",
+      "type": "video",
+      "path": "study/task_b/Bv4.mp4",
+      "role": "method",
+      "description": "Task B, step 4: top-view video, a hand places the green 2x4 brick at rows 5-6, columns 5-8.",
+      "tags": [
+        "study",
+        "task_B",
+        "method"
+      ]
+    },
+    {
+      "id": "b_pos_05",
+      "type": "image",
+      "path": "study/task_b/Studie_B5.png",
+      "role": "position",
+      "description": "Task B, step 5: top-view photo of the board (rows 1-6, columns 1-12); the yellow 2x2 brick at rows 5-6, columns 3-4 is framed in purple.",
+      "tags": [
+        "study",
+        "task_B",
+        "position"
+      ]
+    },
+    {
+      "id": "b_vid_05",
+      "type": "video",
+      "path": "study/task_b/Bv5.mp4",
+      "role": "method",
+      "description": "Task B, step 5: top-view video, a hand places the yellow 2x2 brick at rows 5-6, columns 3-4.",
+      "tags": [
+        "study",
+        "task_B",
+        "method"
+      ]
+    },
+    {
+      "id": "b_pos_06",
+      "type": "image",
+      "path": "study/task_b/Studie_B6.png",
+      "role": "position",
+      "description": "Task B, step 6: top-view photo of the board (rows 1-6, columns 1-12); the red 2x4 brick at rows 1-4, columns 7-8 is framed in purple.",
+      "tags": [
+        "study",
+        "task_B",
+        "position"
+      ]
+    },
+    {
+      "id": "b_vid_06",
+      "type": "video",
+      "path": "study/task_b/Bv6.mp4",
+      "role": "method",
+      "description": "Task B, step 6: top-view video, a hand places the red 2x4 brick at rows 1-4, columns 7-8.",
+      "tags": [
+        "study",
+        "task_B",
+        "method"
+      ]
+    },
+    {
+      "id": "b_pos_07",
+      "type": "image",
+      "path": "study/task_b/Studie_B7.png",
+      "role": "position",
+      "description": "Task B, step 7: top-view photo of the board (rows 1-6, columns 1-12); the green 2x2 brick at rows 5-6, columns 7-8 is framed in purple.",
+      "tags": [
+        "study",
+        "task_B",
+        "position"
+      ]
+    },
+    {
+      "id": "b_vid_07",
+      "type": "video",
+      "path": "study/task_b/Bv7.mp4",
+      "role": "method",
+      "description": "Task B, step 7: top-view video, a hand places the green 2x2 brick at rows 5-6, columns 7-8.",
+      "tags": [
+        "study",
+        "task_B",
+        "method"
+      ]
+    },
+    {
+      "id": "b_pos_08",
+      "type": "image",
+      "path": "study/task_b/Studie_B8.png",
+      "role": "position",
+      "description": "Task B, step 8: top-view photo of the board (rows 1-6, columns 1-12); the blue 2x2 brick at rows 5-6, columns 5-6 is framed in purple.",
+      "tags": [
+        "study",
+        "task_B",
+        "position"
+      ]
+    },
+    {
+      "id": "b_vid_08",
+      "type": "video",
+      "path": "study/task_b/Bv8.mp4",
+      "role": "method",
+      "description": "Task B, step 8: top-view video, a hand places the blue 2x2 brick at rows 5-6, columns 5-6.",
+      "tags": [
+        "study",
+        "task_B",
+        "method"
+      ]
+    },
+    {
+      "id": "b_pos_09",
+      "type": "image",
+      "path": "study/task_b/Studie_B9.png",
+      "role": "position",
+      "description": "Task B, step 9: top-view photo of the board (rows 1-6, columns 1-12); the red 2x2 brick at rows 5-6, columns 9-10 is framed in purple.",
+      "tags": [
+        "study",
+        "task_B",
+        "position"
+      ]
+    },
+    {
+      "id": "b_vid_09",
+      "type": "video",
+      "path": "study/task_b/Bv9.mp4",
+      "role": "method",
+      "description": "Task B, step 9: top-view video, a hand places the red 2x2 brick at rows 5-6, columns 9-10.",
+      "tags": [
+        "study",
+        "task_B",
+        "method"
+      ]
+    },
+    {
+      "id": "b_pos_10",
+      "type": "image",
+      "path": "study/task_b/Studie_B10.png",
+      "role": "position",
+      "description": "Task B, step 10: top-view photo of the board (rows 1-6, columns 1-12); the blue 2x4 brick at rows 1-4, columns 7-8 is framed in purple.",
+      "tags": [
+        "study",
+        "task_B",
+        "position"
+      ]
+    },
+    {
+      "id": "b_vid_10",
+      "type": "video",
+      "path": "study/task_b/Bv10.mp4",
+      "role": "method",
+      "description": "Task B, step 10: top-view video, a hand places the blue 2x4 brick at rows 1-4, columns 7-8.",
+      "tags": [
+        "study",
+        "task_B",
+        "method"
+      ]
+    },
+    {
+      "id": "b_pos_11",
+      "type": "image",
+      "path": "study/task_b/Studie_B11.png",
+      "role": "position",
+      "description": "Task B, step 11: top-view photo of the board (rows 1-6, columns 1-12); the yellow 2x2 brick at rows 5-6, columns 7-8 is framed in purple.",
+      "tags": [
+        "study",
+        "task_B",
+        "position"
+      ]
+    },
+    {
+      "id": "b_vid_11",
+      "type": "video",
+      "path": "study/task_b/Bv11.mp4",
+      "role": "method",
+      "description": "Task B, step 11: top-view video, a hand places the yellow 2x2 brick at rows 5-6, columns 7-8.",
+      "tags": [
+        "study",
+        "task_B",
+        "method"
+      ]
+    },
+    {
+      "id": "b_pos_12",
+      "type": "image",
+      "path": "study/task_b/Studie_B12.png",
+      "role": "position",
+      "description": "Task B, step 12: top-view photo of the board (rows 1-6, columns 1-12); the green 2x2 brick at rows 5-6, columns 5-6 is framed in purple.",
+      "tags": [
+        "study",
+        "task_B",
+        "position"
+      ]
+    },
+    {
+      "id": "b_vid_12",
+      "type": "video",
+      "path": "study/task_b/Bv12.mp4",
+      "role": "method",
+      "description": "Task B, step 12: top-view video, a hand places the green 2x2 brick at rows 5-6, columns 5-6.",
+      "tags": [
+        "study",
+        "task_B",
+        "method"
+      ]
+    },
+    {
+      "id": "b_layer_1",
+      "type": "image",
+      "path": "study/task_b/Studie_B_Ebene_1.png",
+      "role": "position",
+      "description": "Task B, layer 1 of 3: top-view photo of the board with all bricks up to layer 1.",
+      "tags": [
+        "study",
+        "task_B",
+        "layer"
+      ]
+    },
+    {
+      "id": "b_layer_2",
+      "type": "image",
+      "path": "study/task_b/Studie_B_Ebene_2.png",
+      "role": "position",
+      "description": "Task B, layer 2 of 3: top-view photo of the board with all bricks up to layer 2.",
+      "tags": [
+        "study",
+        "task_B",
+        "layer"
+      ]
+    },
+    {
+      "id": "b_layer_3",
+      "type": "image",
+      "path": "study/task_b/Studie_B_Ebene_3.png",
+      "role": "position",
+      "description": "Task B, layer 3 of 3: top-view photo of the board with all bricks up to layer 3.",
+      "tags": [
+        "study",
+        "task_B",
+        "layer"
+      ]
+    },
+    {
+      "id": "unused_b_vid_1",
+      "type": "video",
+      "path": "study/unused/B1.mp4",
+      "role": "method",
+      "description": "Older top-view placing video (board without row/column numbers); not used in the supervisor's instruction files.",
+      "tags": [
+        "study",
+        "unused"
+      ]
+    },
+    {
+      "id": "unused_b_vid_2",
+      "type": "video",
+      "path": "study/unused/B2.mp4",
+      "role": "method",
+      "description": "Older top-view placing video (board without row/column numbers); not used in the supervisor's instruction files.",
+      "tags": [
+        "study",
+        "unused"
+      ]
+    },
+    {
+      "id": "unused_b_vid_3",
+      "type": "video",
+      "path": "study/unused/B3.mp4",
+      "role": "method",
+      "description": "Older top-view placing video (board without row/column numbers); not used in the supervisor's instruction files.",
+      "tags": [
+        "study",
+        "unused"
+      ]
+    },
+    {
+      "id": "unused_b_vid_4",
+      "type": "video",
+      "path": "study/unused/B4.mp4",
+      "role": "method",
+      "description": "Older top-view placing video (board without row/column numbers); not used in the supervisor's instruction files.",
+      "tags": [
+        "study",
+        "unused"
+      ]
+    },
+    {
+      "id": "unused_b_vid_5",
+      "type": "video",
+      "path": "study/unused/B5.mp4",
+      "role": "method",
+      "description": "Older top-view placing video (board without row/column numbers); not used in the supervisor's instruction files.",
+      "tags": [
+        "study",
+        "unused"
+      ]
+    },
+    {
+      "id": "unused_b_vid_6",
+      "type": "video",
+      "path": "study/unused/B6.mp4",
+      "role": "method",
+      "description": "Older top-view placing video (board without row/column numbers); not used in the supervisor's instruction files.",
+      "tags": [
+        "study",
+        "unused"
+      ]
+    },
+    {
+      "id": "unused_b_vid_7",
+      "type": "video",
+      "path": "study/unused/B7.mp4",
+      "role": "method",
+      "description": "Older top-view placing video (board without row/column numbers); not used in the supervisor's instruction files.",
+      "tags": [
+        "study",
+        "unused"
+      ]
+    },
+    {
+      "id": "unused_b_vid_8",
+      "type": "video",
+      "path": "study/unused/B8.mp4",
+      "role": "method",
+      "description": "Older top-view placing video (board without row/column numbers); not used in the supervisor's instruction files.",
+      "tags": [
+        "study",
+        "unused"
+      ]
     }
   ]
 }
