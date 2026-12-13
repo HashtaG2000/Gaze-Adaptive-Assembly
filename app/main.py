@@ -79,7 +79,13 @@ def install_exception_hooks() -> None:
     threading.excepthook = lambda args: hook(args.exc_type, args.exc_value, args.exc_traceback)
 
 
-def check(cfg: AppConfig, repo: ContentRepository) -> int:
+def _is_missing_file(err: str) -> bool:
+    return "media file missing:" in err or "reference image missing:" in err
+
+
+def check(cfg: AppConfig, repo: ContentRepository, allow_missing_media: bool = False) -> int:
+    """allow_missing_media: missing media files are reported but do not fail the check (release build
+    on GitHub: the supervisor's study media are not in the public repo, see .gitignore)."""
     ok = True
     print(f"Config OK. AOIs: {', '.join(cfg.aoi)}")
     entries = repo.list_sets()
@@ -88,10 +94,11 @@ def check(cfg: AppConfig, repo: ContentRepository) -> int:
         ok = False
     for e in entries:
         title = e.iset.title if e.iset else "(unreadable)"
-        print(f"{e.path.name}: '{title}' -> {'OK' if e.ok else 'PROBLEMS'}")
+        set_ok = e.ok or (allow_missing_media and e.iset is not None and all(map(_is_missing_file, e.errors)))
+        print(f"{e.path.name}: '{title}' -> {'OK' if e.ok else 'OK (media missing)' if set_ok else 'PROBLEMS'}")
         for err in e.errors:
             print(f"    {err}")
-        ok &= e.ok
+        ok &= set_ok
         if e.iset is not None:     # pre-made levels for the rules / llm deciders
             from app.loop.ladder import load_premade
             try:
@@ -180,6 +187,8 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="app.main")
     ap.add_argument("--windowed", action="store_true", help="show the participant window in a window instead of fullscreen")
     ap.add_argument("--check", action="store_true", help="validate config, content and media, then exit")
+    ap.add_argument("--allow-missing-media", action="store_true",
+                    help="with --check: missing media files do not fail the check (release build)")
     args = ap.parse_args(argv[1:])
 
     try:
@@ -191,7 +200,7 @@ def main(argv: list[str]) -> int:
     i18n.configure(cfg.resolve(cfg.paths.locale), cfg.app.locale)
     repo = ContentRepository(cfg)
     if args.check:
-        return check(cfg, repo)
+        return check(cfg, repo, args.allow_missing_media)
 
     app = QApplication(argv)
     app.setApplicationName(cfg.app.name)
