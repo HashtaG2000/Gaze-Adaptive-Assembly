@@ -9,7 +9,7 @@
 Usage (project root):
     .venv\\Scripts\\python -m tools.prior_study summarize ..\\Results_Combined.xlsx
     .venv\\Scripts\\python -m tools.prior_study replay ..\\Results_Combined.xlsx [--llm mock|ollama|gemini]
-        [--condition gaze|time_only] [--group BUB] [--max-participants 5]
+        [--group BUB] [--max-participants 5]
 
 Reading the workbook (sheet Gesamt_Kurz, one row per participant, header in row 2):
     D{run}_{step}             step time in s (7 runs x 26 steps)
@@ -194,7 +194,6 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("command", choices=("summarize", "replay"))
     ap.add_argument("xlsx", type=Path)
     ap.add_argument("--llm", choices=("none", "mock", "ollama", "gemini"), default="none")
-    ap.add_argument("--condition", choices=("gaze", "time_only"), default="gaze")
     ap.add_argument("--group", choices=("BLB", "BUB", "SPB"))
     ap.add_argument("--max-participants", type=int)
     ap.add_argument("--out", type=Path, help="output file / folder (default: config paths)")
@@ -229,7 +228,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         llm = make_llm_client(a.llm, cfg)
         templates = PromptTemplates(cfg.resolve(cfg.paths.prompts))
         ref = load_reference(cfg.resolve(cfg.paths.reference))
-    rows = replay(parts, a.condition, rule_cfg, llm, templates, ref, cfg.advice.reference_group)
+    rows = replay(parts, "gaze", rule_cfg, llm, templates, ref, cfg.advice.reference_group)
     out = a.out or cfg.resolve(cfg.paths.exports) / f"prior_replay_{datetime.now():%Y%m%d_%H%M%S}"
     out.mkdir(parents=True, exist_ok=True)
     import pandas as pd
@@ -246,7 +245,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         firsts.append(row)
     fdf = pd.DataFrame(firsts)
     fdf.to_csv(out / "first_adaptation.csv", index=False)
-    print(f"\nFirst adaptation per participant ({a.condition}):")
+    print("\nFirst adaptation per participant:")
     print(fdf.to_string(index=False))
     for eng in ("rules", "llm") if llm is not None else ("rules",):
         col = f"{eng}_first_repetition"

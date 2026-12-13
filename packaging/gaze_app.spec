@@ -16,5 +16,6 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="GazeAdaptiveStudy", console=False,
+          icon=ROOT + "/packaging/app.ico",
           debug=False, strip=False, upx=False)
 coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="GazeAdaptiveStudy")

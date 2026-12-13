@@ -127,14 +127,12 @@
   "analysing": {
     "title": "Processing your preferences",
     "text_gaze": "One moment please … your answers, your working pace and the eye-tracking data are being evaluated.",
-    "text_time_only": "One moment please … your answers and your working pace are being evaluated.",
     "generating_title": "Preparing your new layout",
     "generating_text": "One moment please …",
     "failed_title": "The new layout could not be created",
     "failed_text": "We continue with your current layout.",
     "auto_title": "Checking your progress",
-    "auto_text_gaze": "One moment please – your working pace and the eye-tracking data are being evaluated.",
-    "auto_text_time_only": "One moment please – your working pace is being evaluated."
+    "auto_text_gaze": "One moment please – your working pace and the eye-tracking data are being evaluated."
   },
   "change_notice": {
     "title": "Your layout has been updated",
@@ -197,7 +195,6 @@
     "title": "Workspace",
     "subtitle": "Gaze-adaptive assembly study · live control, recordings, enrichments and analysis",
     "preflight": "PRE-FLIGHT SETUP",
-    "condition": "Condition",
     "decider": "Decider (study group)",
     "deciders": {
       "participant": "participant – asks for changes",

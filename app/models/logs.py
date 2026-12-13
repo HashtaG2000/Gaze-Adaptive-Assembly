@@ -78,7 +78,7 @@ class StateTransitionRecord(_Record):
 class SessionMeta(_Record):
     """session.json, written once at session start."""
     participant_id: str
-    condition: Literal["gaze", "time_only"]
+    condition: Literal["gaze"] = "gaze"         # the only condition (time_only was removed)
     # who changes the instructions: the participant's requests (feedback screens), or automatically
     # the rule engine / the LLM moving one pre-defined level up (rule-based vs. LLM-based study)
     decider: Literal["participant", "rules", "llm"] = "participant"

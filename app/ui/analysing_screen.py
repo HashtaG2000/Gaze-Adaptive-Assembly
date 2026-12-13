@@ -95,11 +95,9 @@ class AnalysingScreen(ScaledScreen):
     def show_analysing(self, condition: str = "gaze", auto: bool = False) -> None:
         """auto = the decider (rules / llm) checks the progress; no participant answers involved."""
         if auto:
-            key = "analysing.auto_text_gaze" if condition == "gaze" else "analysing.auto_text_time_only"
-            self._set(t("analysing.auto_title"), t(key), True)
+            self._set(t("analysing.auto_title"), t("analysing.auto_text_gaze"), True)
             return
-        key = "analysing.text_gaze" if condition == "gaze" else "analysing.text_time_only"
-        self._set(t("analysing.title"), t(key), True)
+        self._set(t("analysing.title"), t("analysing.text_gaze"), True)
 
     def show_generating(self) -> None:
         self._set(t("analysing.generating_title"), t("analysing.generating_text"), True)

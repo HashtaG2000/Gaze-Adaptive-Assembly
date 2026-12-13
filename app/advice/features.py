@@ -10,7 +10,6 @@ any gaze sample are left out, and a run without any gaze sample has no shares (N
     text, image, video, gamification, progress   element AOIs
     buttons   btn_back + btn_next + interaction (the "Next" hint)
     away      off_screen (looking at the bricks), other, invalid as reported
-In the time_only condition every gaze value is removed before anything is decided.
 """
 from __future__ import annotations
 
@@ -84,9 +83,8 @@ def build_features(points: list[RunPoint], condition: str, fcfg: FeatureConfig) 
     """Labelled facts about the latest repetition and its history (oldest first)."""
     if not points:
         raise ValueError("no runs")
-    if condition not in ("gaze", "time_only"):
+    if condition != "gaze":
         raise ValueError(f"unknown condition {condition!r}")
-    gaze = condition == "gaze"
     last = points[-1]
     first_total = points[0].total_s or 1.0
     history, stable, same_version = [], [], []
@@ -107,7 +105,7 @@ def build_features(points: list[RunPoint], condition: str, fcfg: FeatureConfig) 
             "mtm_ratio": round(p.total_s / p.expected_s, 2) if p.expected_s else None,
             "errors": p.errors, "back_presses": p.back_presses,
         }
-        if gaze and p.shares is not None:
+        if p.shares is not None:
             row["share_pct"] = {k: p.shares.get(k) for k in ("text", "image", "video", "away", "buttons")}
             row["transitions_per_step"] = p.transitions_per_step
         history.append(row)
@@ -127,13 +125,12 @@ def build_features(points: list[RunPoint], condition: str, fcfg: FeatureConfig) 
         "mtm_ratio_last_run": history[-1]["mtm_ratio"],
         "history": history,
     }
-    if gaze:
-        low: dict[str, int] = {}
-        for el in ("text", "image", "video"):
-            thr = fcfg.low_share_pct.get(el)
-            flags = [p.shares is not None and thr is not None and el not in p.hidden
-                     and (p.shares.get(el) or 0.0) < thr for p in points]
-            low[el] = _trailing(flags)
-        features["low_share_threshold_pct"] = dict(fcfg.low_share_pct)
-        features["low_share_runs"] = low
+    low: dict[str, int] = {}
+    for el in ("text", "image", "video"):
+        thr = fcfg.low_share_pct.get(el)
+        flags = [p.shares is not None and thr is not None and el not in p.hidden
+                 and (p.shares.get(el) or 0.0) < thr for p in points]
+        low[el] = _trailing(flags)
+    features["low_share_threshold_pct"] = dict(fcfg.low_share_pct)
+    features["low_share_runs"] = low
     return features

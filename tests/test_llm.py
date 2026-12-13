@@ -1,5 +1,5 @@
 """LLM layer: participant request, plan validation (call 1), generation validation (call 2),
-mock client, prompts (incl. time_only stripping), Ollama client against a fake local server."""
+mock client, prompts, Ollama client against a fake local server."""
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -229,13 +229,13 @@ def test_analysis_prompt_contains_request_rules_and_allowed_levels():
     assert "$payload" not in prompt and "$rules" not in prompt          # templates fully substituted
 
 
-def test_time_only_prompt_contains_no_gaze_data():
-    prompt, _, payload = build_analysis_prompt(TEMPLATES, "r", "time_only", BASE, BASE, _summaries([10, 9]),
-                                               req(), [])
+def test_prompt_contains_gaze_data_and_time_only_is_gone():
+    prompt, _, payload = build_analysis_prompt(TEMPLATES, "r", "gaze", BASE, BASE, _summaries([10, 9]), req(), [])
     dumped = json.dumps(payload["run_summaries"])
     for f in GAZE_METRIC_FIELDS:
-        assert f'"{f}"' not in dumped
-    assert '"dwell_pct"' not in prompt
+        assert f'"{f}"' in dumped
+    with pytest.raises(ValueError):
+        build_analysis_prompt(TEMPLATES, "r", "time_only", BASE, BASE, _summaries([10, 9]), req(), [])
 
 
 def test_generation_prompt_includes_media_descriptions():

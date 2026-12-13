@@ -9,9 +9,7 @@ There are two windows:
 | **Participant window** | participant (tracked monitor, fullscreen) | intake, repetitions, feedback, change notices and the final questionnaire |
 | **Workspace** | experimenter / study designer (second monitor) | a sidebar with **Live**, **Recordings**, **Enrichments**, **Visualizations** and **Downloads** |
 
-The app runs in two study conditions:
-- `gaze`: the LLM gets gaze metrics and timing.
-- `time_only`: the LLM gets timing only; gaze fields are removed before sending.
+Gaze is recorded for every participant and the LLM always gets gaze metrics, timing and errors. The study groups are the two **deciders** (`rules` / `llm`, §6a). The earlier `time_only` condition was removed; session files and the export still have a `condition` column, which is always `gaze`.
 
 ## Download (no Python needed)
 
@@ -37,6 +35,8 @@ Participant data (`sessions/`, `logs/`, `exports/`) is excluded by `.gitignore` 
 
 | Tag | What changed |
 |---|---|
+| `v2.3.2` | Pre-flight menu offers only the study deciders `rules` / `llm` (`participant` hidden, code kept). The `time_only` condition is removed: the condition is always `gaze` (no menu). Window logos: eye = participant window and exe, analysis chart = Workspace. |
+| `v2.3.1` | CI fix: tests and the release build run without the study media (`--check --allow-missing-media`). |
 | `v2.3` | **Study material and error repair.** The supervisor's tasks A and B (real photos and videos) as instruction sets with pre-made levels 0 / 1 / 2 (separate / combined / layers, §6f). The deciders can now also go **down**: errors in 2 repetitions in a row → only the steps with errors are shown more detailed (*repair*); errors again → the whole level one step down; 2 error-free repetitions → the repair is undone (§6a). New LLM prompt. Study export: level path in the Runs sheet. End questionnaires: usage questionnaire removed; NASA-TLX and SUS in simple English. |
 | `v2.2.3` | LLM temperature 0 (reproducible decisions in the LLM group). Restored Ollama settings that were missing from `config.yaml`: `num_ctx` 16384, `timeout_s` 300, step checker `qwen3.5:9b`. |
 | `v2.2.2` | Rule engine: the extra stable repetitions for slow participants are capped (2 normally, 3 if slower than 3× the MTM time), so the rules group is adapted with realistic times. Shadow LLM answers that arrive after the session ended are still logged. |
@@ -108,7 +108,7 @@ The Workspace shows how often the model agreed with the observer (see §5), so y
 ```
 
 1. **Workspace → Live → pre-flight:** choose the following, then press **Start session** (enabled once gaze samples arrive):
-   - the condition and gaze source
+   - the decider (study group: `rules` or `llm`) and the gaze source
    - the LLM
    - the **camera**: `usb` with a device, `mock` or `off`
    - the **step checker**: `ollama`, `mock` or `off`
@@ -175,9 +175,9 @@ Reference images are made in **Enrichments → Reference images**: take a photo 
 
 - **Click-through:** gaze `mouse`, LLM `mock`, camera `mock`, checker `mock`, and `--windowed`. The mock camera "photographs" the reference image; `camera.mock_error_every_n` simulates assembly errors.
 - **Fake tracker:** gaze `mock` starts a fake GP3 TCP server on port 4343. To run it on its own: `.venv\Scripts\python -m app.gaze.mock_server --port 4343 --rate 60`.
-- **Automated tests** (headless, no hardware, no network): `.venv\Scripts\python -m pytest -q`. Last run: **193 passed**. They cover:
+- **Automated tests** (headless, no hardware, no network): `.venv\Scripts\python -m pytest -q`. Last run: **210 passed**. They cover:
   - a requested change is applied right away (no trial run), hidden elements leave blank space
-  - LLM plan and generation, and time-only stripping
+  - LLM plan and generation
   - the full loop and intake validation
   - the camera check: every step photographed and checked, review queue, priorities, missing references, camera failures, session end waiting for running checks, archive and export
   - the vision clients and strict validation, using a fake Ollama server
@@ -197,7 +197,7 @@ Reference images are made in **Enrichments → Reference images**: take a photo 
 
 | Decider | What happens after each repetition |
 |---|---|
-| `participant` | The participant answers the feedback screens and asks for changes (§2). This is the earlier mode. |
+| `participant` | The participant answers the feedback screens and asks for changes (§2). This is the earlier mode. **Not offered in the pre-flight menu** (not a study group; the code stays, see `MENU_HIDDEN` in `app/ui/setup_screen.py`). |
 | `rules` | No feedback screens. The **rule engine** decides whether to change the level (up, repair, down, see below); the change is applied automatically with a short notice. |
 | `llm` | The same, but the **LLM** decides (prompt `data/prompts/advice.txt`, local qwen3.5:9b). |
 
@@ -228,7 +228,7 @@ After **every** repetition two deciders answer the same question - *should the i
 | **Rule engine** | explicit thresholds. On the ladder: errors as in the table above (`repair`: `error_runs_needed` 2, `window_runs` 2, `clean_runs_to_remerge` 2); up: not before repetition 3, at least `cooldown_runs` (2) repetitions on the version, no errors, time stable (±10 %) for 2 repetitions (3 if slower than 3× the MTM time; never more). Without a ladder also: a content share below its threshold for 2 repetitions → hide it | `data/rules/rule_engine.json` (DRAFT) |
 | **LLM** | guidance for the same situations plus the learning curve of the earlier study as reference. The app computes `error_situation` (first_errors_on_this_version / errors_repeated / errors_in_repaired_version / ...), the repair candidates and a per-step table of the last 3 repetitions (error steps, Back steps, step times), so the model does not have to count | `data/prompts/advice.txt` |
 
-Both are **logged only** (`advice.jsonl`, LLM prompt and raw answer in `llm_calls.jsonl`); the participant's flow does not change. The features are computed in code (time change vs. the previous repetition, stable flags, shares, MTM ratio, errors), so the LLM never has to do arithmetic. Gaze shares only use steps that have gaze samples; a repetition without any gaze sample has no shares (not 0 %), so tracker loss never looks like "never looked at the video". In `time_only` every gaze value is removed for both. Analytics shows when each first proposed a change; the Study export has all of them. Switch with `advice.rules` / `advice.llm` in `config.yaml`.
+Both are **logged only** (`advice.jsonl`, LLM prompt and raw answer in `llm_calls.jsonl`); the participant's flow does not change. The features are computed in code (time change vs. the previous repetition, stable flags, shares, MTM ratio, errors), so the LLM never has to do arithmetic. Gaze shares only use steps that have gaze samples; a repetition without any gaze sample has no shares (not 0 %), so tracker loss never looks like "never looked at the video". Analytics shows when each first proposed a change; the Study export has all of them. Switch with `advice.rules` / `advice.llm` in `config.yaml`.
 
 ## 6b. Using the earlier study
 
@@ -319,7 +319,7 @@ Writes are atomic, and the loader tolerates damaged records and older session fo
 |---|---|
 | All settings: AOIs, keys, ID pattern, intake, loop, gamification, camera, verification, LLMs, limits, logging | `config.yaml` (or the file in env `GAZE_APP_CONFIG`) |
 | Every user-visible text | `data/locale/en.json` |
-| Colours, fonts, chart palette, icons | `data/theme.json` |
+| Colours, fonts, chart palette, icons, window logos (`logos`: participant = eye, workspace = analysis; files in `data/icons/`, exe icon `packaging/app.ico`) | `data/theme.json` |
 | Instruction sets, media library, reference images, LLM rules | Workspace → **Enrichments** (stored as JSON under `data/`) |
 | Pre-made levels of an instruction set | `data/ladders/<set id>.json` (made with `tools/supervisor_import.py`, §6f) |
 | LLM prompt wording (layout and step check) | `data/prompts/*.txt` |

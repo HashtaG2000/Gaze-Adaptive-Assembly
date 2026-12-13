@@ -217,6 +217,8 @@ def cockpit_stylesheet() -> str:
                          border-radius: 6px; padding: 6px 10px; font-weight: 700; }}
         QLabel#icon_tile {{ background: {C['purple_600']}; border-radius: 10px;
                             min-width: 40px; max-width: 40px; min-height: 40px; max-height: 40px; }}
+        QLabel#logo_tile {{ background: #ffffff; border-radius: 10px;
+                            min-width: 44px; max-width: 44px; min-height: 44px; max-height: 44px; }}
 
         QWidget#chip_ok {{ background: {C['emerald_950']}; border: 1px solid {C['emerald_700']}; border-radius: 11px; }}
         QWidget#chip_bad {{ background: {C['rose_950']}; border: 1px solid {C['rose_600']}; border-radius: 11px; }}

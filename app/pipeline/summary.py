@@ -1,10 +1,10 @@
-"""RunSummary construction, run history, and condition-specific views for the LLM."""
+"""RunSummary construction, run history, and the view of a run for the LLM."""
 from __future__ import annotations
 
 from typing import Any, Optional
 
 from app.models import (
-    GAZE_METRIC_FIELDS, GazeSample, InstructionSet, RunSummary, RunTotals, StepEvent,
+    GazeSample, InstructionSet, RunSummary, RunTotals, StepEvent,
 )
 from app.pipeline.aoi import AoiMap
 from app.pipeline.preprocess import compute_step_metrics
@@ -44,15 +44,10 @@ def apply_verdicts(summary: RunSummary, verdicts: list[tuple[int, str]]) -> RunS
 
 
 def summary_for_condition(summary: RunSummary, condition: str) -> dict[str, Any]:
-    """Plain dict as sent to the LLM. In `time_only` every gaze field is removed."""
-    data = summary.model_dump(mode="json")
-    if condition == "time_only":
-        for step in data["steps"]:
-            for f in GAZE_METRIC_FIELDS:
-                step.pop(f, None)
-    elif condition != "gaze":
+    """Plain dict as sent to the LLM (condition is always "gaze")."""
+    if condition != "gaze":
         raise ValueError(f"unknown condition {condition!r}")
-    return data
+    return summary.model_dump(mode="json")
 
 
 class SummaryHistory:

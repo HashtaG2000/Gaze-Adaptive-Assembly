@@ -200,33 +200,15 @@ def test_run_summary_totals(iset, amap):
     json.dumps(s.model_dump(mode="json"))  # serialisable
 
 
-def _all_keys(obj):
-    if isinstance(obj, dict):
-        for k, v in obj.items():
-            yield k
-            yield from _all_keys(v)
-    elif isinstance(obj, list):
-        for v in obj:
-            yield from _all_keys(v)
-
-
-def test_time_only_strips_all_gaze_fields(iset, amap):
+def test_summary_for_the_llm_has_gaze_fields(iset, amap):
     samples, events = simple_run(iset, filler(iset))
     s = build_run_summary(1, 1, iset, samples, events, amap)
     gaze = summary_for_condition(s, "gaze")
-    timing = summary_for_condition(s, "time_only")
     for f in GAZE_METRIC_FIELDS:
         assert f in gaze["steps"][0]
-    keys = set(_all_keys(timing))
-    assert not keys & set(GAZE_METRIC_FIELDS)
-    assert not keys & set(ALL_AOIS)                      # no AOI names leaked as keys
-    assert "aoi" not in json.dumps(timing).lower()
-    assert timing["steps"][0]["duration_s"] == s.steps[0].duration_s
-    assert timing["steps"][0]["back_presses"] == 0
-    # the original summary is untouched
-    assert s.steps[0].dwell_pct
     with pytest.raises(ValueError):
-        summary_for_condition(s, "bogus")
+        summary_for_condition(s, "time_only")            # time_only was removed
+    assert gaze["steps"][0]["back_presses"] == 0
 
 
 def test_history(iset, amap):
