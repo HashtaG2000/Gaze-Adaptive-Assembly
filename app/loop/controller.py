@@ -1,29 +1,28 @@
 """Session loop state machine.
 
-    SETUP (intake P0) -> PLAYING (repetition N)
-      -> SAVED (P3) -> FEEDBACK (P4-A difficulty + compaction, P4-B elements)
-           no change requested            -> PLAYING (repetition N+1)
-           change requested -> ANALYSING (LLM call 1: plan) -> GENERATING (LLM call 2: new steps)
-             -> CHANGE_NOTICE (what changed; the new version is already active) -> PLAYING (repetition N+1)
-    End (researcher, or max repetitions): SURVEY (post questionnaire) -> COMPLETE -> ENDED
+    SETUP (intake P0) -> PLAYING (repetition N) -> SAVED (P3)
+      -> ANALYSING (wait for the decider, at least analysing_min_display_s)
+           change -> CHANGE_NOTICE (what changed; the new version is already active) -> PLAYING (N+1)
+           keep   -> PLAYING (N+1, same version)
+    End (researcher, or max repetitions): SURVEY (questionnaires) -> COMPLETE -> ENDED
 
-Decider "rules" / "llm" (rule-based vs. LLM-based study): no feedback screens. After SAVED the
-chosen decider's answer for this repetition is applied automatically:
-    SAVED -> ANALYSING (wait for the decider, at least analysing_min_display_s)
-          -> change: CHANGE_NOTICE (the new version is active) -> PLAYING
-          -> keep:   PLAYING (same version)
-Changes on the fixed ladder (app/loop/ladder.py): merge (next level, or a repair undone), repair
-(only the steps with recent errors one level more detailed) and down (whole level one step more
-detailed). Both groups see the same instructions; the other engine still runs as shadow advice.
-Invalid or failed decisions keep the version (logged).
+Decider = study group: "rules" (rule engine) or "llm". Changes on the fixed ladder (app/loop/ladder.py):
+merge (next level, or a repair undone), repair (only the steps with recent errors one level more
+detailed) and down (whole level one step more detailed). Both groups see the same instructions and
+both engines get the same features; the engine that does not decide is only logged (shadow advice).
+
+Safe outcomes - the participant can always go on:
+    decision missing, invalid, failed or later than llm.decision_timeout_s -> the version is kept
+    camera checks still running      -> the decision waits for them (verification.decision_wait_s)
+    verdict changed before the decision is applied -> both engines decide again on the new data
+    LLM cannot be used at the start  -> a session of the LLM group does not start
+Every transition, decision, observation, check and LLM call is logged; `problem` is the latest
+problem for the researcher (shown in the Workspace).
 
 The eye tracker is calibrated in Gazepoint Control before the session; the app does not calibrate.
-Shadow advice: after every repetition the rule engine and the LLM each record whether they would
-adapt now (advice.jsonl). It never changes the flow; it is data for rule-based vs. LLM comparison.
 Every run is a regular repetition, so `run` and `repetition` are equal.
 Observer verification (Workspace): correct / error per step; feeds the streak and the metrics.
-LLM calls run in a QThread while the waiting screen is shown. Every transition, decision,
-observation, check and LLM call is logged.
+LLM calls run in a QThread, so no window ever freezes.
 """
 from __future__ import annotations
 
@@ -39,23 +38,19 @@ from PySide6.QtCore import QCoreApplication, QEventLoop, QObject, QThread, QTime
 from app import clock
 from app.advice.features import build_features, run_point_from_summary
 from app.advice.levels import ladder_features
-from app.advice.llm_advice import advice_job, load_reference, rules_record
+from app.advice.llm_advice import advice_job, rules_record
 from app.advice.rules import load_rule_config
 from app.config import DEFAULT_CONFIG_PATH, AppConfig
 from app.core.repository import ContentRepository
 from app.gaze.source import GazeSource
 from app.i18n import t
-from app.llm.client import LLMClient, LLMError
-from app.loop.ladder import AUTO_DECIDERS, level_version, make_ladder
-from app.llm.prompts import PromptTemplates, build_analysis_prompt, build_generation_prompt
-from app.llm.validate import (
-    check_request, fallback_plan, structure_key, target_settings, validate_analysis, validate_generation,
-)
+from app.llm.client import LLMClient
+from app.loop.ladder import level_version, make_ladder
+from app.llm.prompts import PromptTemplates
 from app.models.advice import AdviceRecord
 from app.models import (
-    AnalysisResult, DecisionRecord, GazeSample, InstructionSet, InstructionSettings, LLMCallRecord,
-    ObservationRecord, ParticipantRequest, RunSummary, SessionMeta, StepEvent, SurveyRecord, ValidationOutcome,
-    VerificationRecord,
+    DecisionRecord, GazeSample, InstructionSet, InstructionSettings, LLMCallRecord, ObservationRecord, RunSummary,
+    SessionMeta, StepEvent, SurveyRecord, VerificationRecord,
 )
 from app.pipeline.aoi import AoiMap
 from app.pipeline.logger import SessionLogger, wall_now
@@ -77,9 +72,7 @@ class State(str, Enum):
     SETUP = "SETUP"
     PLAYING = "PLAYING"
     SAVED = "SAVED"
-    FEEDBACK = "FEEDBACK"
     ANALYSING = "ANALYSING"
-    GENERATING = "GENERATING"
     CHANGE_NOTICE = "CHANGE_NOTICE"
     SURVEY = "SURVEY"
     COMPLETE = "COMPLETE"
@@ -104,60 +97,6 @@ class _Task(QThread):
             self.done.emit(self.task_id, None, traceback.format_exc())
 
 
-# --- jobs (run in the worker thread; pure: no controller state is modified) ---------------------
-
-def _call_llm(client: LLMClient, call: str, prompt: str, schema: dict, payload: dict
-              ) -> tuple[Optional[str], Optional[str], float]:
-    t0 = time.perf_counter()
-    try:
-        raw = client.complete_json(call, prompt, schema, payload)  # type: ignore[arg-type]
-        return raw, None, time.perf_counter() - t0
-    except LLMError as exc:
-        return None, str(exc), time.perf_counter() - t0
-    except Exception as exc:  # provider SDK bugs etc.
-        return None, f"{exc.__class__.__name__}: {exc}", time.perf_counter() - t0
-
-
-def analysis_job(client: LLMClient, templates: PromptTemplates, rules: str, condition: str, base: InstructionSet,
-                 current: InstructionSet, summaries: list[RunSummary], request: ParticipantRequest,
-                 previous_requests: list[dict[str, Any]], run: int) -> dict[str, Any]:
-    prompt, schema, payload = build_analysis_prompt(templates, rules, condition, base, current, summaries,
-                                                    request, previous_requests)
-    raw, err, latency = _call_llm(client, "analysis", prompt, schema, payload)
-    if err is None:
-        result, outcome = validate_analysis(raw, current.settings, request, base.n_steps)
-    else:
-        result, outcome = None, ValidationOutcome(ok=False, errors=[f"LLM call failed: {err}"])
-    fallback = result is None
-    if fallback:
-        result = fallback_plan(current.settings, request, "; ".join(outcome.errors))
-        outcome = outcome.model_copy(update={"warnings": outcome.warnings + ["fallback plan used"]})
-    record = LLMCallRecord(t=clock.now(), wall_time=wall_now(), call="analysis", client=client.name,
-                           prompt=prompt, raw_response=raw, validation=outcome, error=err,
-                           latency_s=round(latency, 3), run=run)
-    return {"record": record, "result": result, "fallback": fallback}
-
-
-def generation_job(client: LLMClient, templates: PromptTemplates, base: InstructionSet, target: InstructionSettings,
-                   keep_detailed: list[int], request: ParticipantRequest, version_level: int, max_retries: int,
-                   max_chars: int, descriptions: dict[str, str], run: int) -> dict[str, Any]:
-    records: list[LLMCallRecord] = []
-    prompt, schema, payload = build_generation_prompt(templates, base, target, keep_detailed, request, max_chars,
-                                                      descriptions)
-    for attempt in range(1, max_retries + 2):
-        raw, err, latency = _call_llm(client, "generation", prompt, schema, payload)
-        if err is None:
-            new, outcome = validate_generation(raw, base, target, keep_detailed, version_level, max_chars)
-        else:
-            new, outcome = None, ValidationOutcome(ok=False, errors=[f"LLM call failed: {err}"])
-        records.append(LLMCallRecord(t=clock.now(), wall_time=wall_now(), call="generation",
-                                     client=client.name, attempt=attempt, prompt=prompt, raw_response=raw,
-                                     validation=outcome, error=err, latency_s=round(latency, 3), run=run))
-        if new is not None:
-            return {"set": new, "records": records}
-    return {"set": None, "records": records}
-
-
 class SessionController(QObject):
     ended = Signal()
     started = Signal()                 # intake submitted, session folder exists
@@ -167,7 +106,7 @@ class SessionController(QObject):
     decision_added = Signal(object)    # DecisionRecord
     version_added = Signal(object)     # InstructionSet
     observation_added = Signal(object)  # ObservationRecord
-    feedback_updated = Signal(object)   # dict: participant feedback + status
+    problem_changed = Signal(str)       # latest problem for the researcher ("" = none)
     streak_changed = Signal(int)
     summary_updated = Signal(object)       # RunSummary changed after the run (late camera verdict)
     verification_added = Signal(object)    # VerificationRecord (camera check finished)
@@ -194,7 +133,6 @@ class SessionController(QObject):
         self.current_set: Optional[InstructionSet] = None
         self.run = 0
         self.repetition = 0
-        self.runs_since_feedback = 0
         self.streak = 0
         self.aoi_map = AoiMap.from_config(cfg)
         self.history = SummaryHistory()
@@ -202,11 +140,9 @@ class SessionController(QObject):
         self.llm_calls: list[LLMCallRecord] = []
         self.decisions: list[DecisionRecord] = []
         self.observations: list[ObservationRecord] = []
-        self.previous_requests: list[dict[str, Any]] = []
-        self.request: Optional[ParticipantRequest] = None
-        self.plan: Optional[AnalysisResult] = None
-        self.target: Optional[InstructionSettings] = None
-        self.feedback: dict[str, Any] = {}
+        self.problem = ""
+        self.llm_ready = False                    # test call before the session answered correctly
+        self._llm_checking = False
         self.survey_done = False
         self.surveys: list[SurveyRecord] = []        # every finished questionnaire
         self._survey_queue: list = []                # questionnaires still to show
@@ -221,21 +157,26 @@ class SessionController(QObject):
         self.verifications: dict[int, VerificationRecord] = {}
         self._photo_jobs: dict[int, CheckJob] = {}
         self._photo_ids = itertools.count(1)
-        # shadow advice (rule engine vs. LLM)
+        # answers of both engines; _answers: for the newest data of the current run (engine -> record,
+        # None = failed), _advice_token: older answers that are still on the way are ignored
         self.advice: list[AdviceRecord] = []
         self._advice_pending = 0
-        # decider rules / llm: fixed level ladder, current level, decision being waited for
+        self._answers: dict[str, Optional[AdviceRecord]] = {}
+        self._advice_token = 0
+        self._advice_waiting: Optional[int] = None    # run whose decision waits for camera checks / verdicts
+        self._advised_errors: Optional[list] = None   # the errors the last answers are based on
+        # fixed level ladder, current level, decision being waited for
         self.ladder: list[InstructionSet] = []
         self.ladder_source = ""                   # "premade" (data/ladders) or "built" (in code)
         self.level_index = 0
         self._level_versions: dict[tuple[int, tuple[int, ...]], InstructionSet] = {}   # (level, split) -> version
         self._decide_run: Optional[int] = None
-        self._decide_after = 0.0
+        self._decide_after = self._decide_until = 0.0
         # gamification points (awarded once per step and run, so Back + Next cannot farm points)
         self.points = 0
         self.run_points = 0
         self._awarded: set[tuple[int, int, str]] = set()
-        self._tasks: dict[int, tuple[_Task, Callable[[Any, Optional[str]], None], float]] = {}
+        self._tasks: dict[int, tuple[_Task, Callable[[Any, Optional[str]], None]]] = {}
         self._task_ids = itertools.count(1)
 
         self.player.step_event.connect(self._on_step_event)
@@ -243,7 +184,6 @@ class SessionController(QObject):
         window.end_requested.connect(self.force_end)
         window.intake.submitted.connect(self._on_intake)
         window.saved.continue_clicked.connect(self._on_saved_continue)
-        window.assess.finished.connect(self._on_feedback)
         window.change_notice.continue_clicked.connect(self._on_change_continue)
         window.survey.finished.connect(self._on_survey)
 
@@ -254,21 +194,21 @@ class SessionController(QObject):
 
     @property
     def decider(self) -> str:
-        """participant (feedback requests) | rules | llm (automatic level changes)."""
-        return self.choice.decider if self.choice else str(self.config.get("decider", "participant"))
+        """Study group: rules | llm."""
+        return self.choice.decider if self.choice else str(self.config["decider"])
 
     @property
-    def auto(self) -> bool:
-        return self.decider in AUTO_DECIDERS
+    def uses_llm(self) -> bool:
+        return self.decider == "llm" or self.cfg.advice.llm
 
     @property
     def run_label(self) -> str:
         return t("player.repetition", n=self.repetition)
 
     def begin(self, config: dict[str, Any], source: GazeSource, camera: Optional[CameraSource] = None) -> None:
-        """Experimenter pressed "Start session": create the LLM clients, show the intake form."""
-        self.llm = self.llm_factory(str(config["llm_client"]))   # may raise (e.g. missing API key)
-        self.checker = self.vision_factory(str(config.get("checker", "off")))   # may raise as well
+        """Experimenter pressed "Start session": create the clients, show the intake form."""
+        self.llm = self.llm_factory(str(config["llm_client"]))
+        self.checker = self.vision_factory(str(config.get("checker", "off")))
         if camera is None:
             cam_cfg = self.cfg.camera.model_copy(update={"device_index": int(config.get("camera_device",
                                                                                      self.cfg.camera.device_index))})
@@ -280,9 +220,25 @@ class SessionController(QObject):
         source.sample.connect(self._on_sample)
         self.window.intake.reset()
         self.window.show_page(self.window.intake)
+        self._check_llm()
+
+    def _check_llm(self) -> None:
+        """Load and test the model in the background while the participant fills in the form."""
+        if self._llm_checking or self.llm_ready or not self.uses_llm:
+            return
+        self._llm_checking = True
+        self._run_task(self.llm.prepare, self._llm_checked)
+
+    def _llm_checked(self, _res: Any, error: Optional[str]) -> None:
+        self._llm_checking, self.llm_ready = False, error is None
+        self._set_problem(t("cockpit.llm_not_ready", error=error.strip().splitlines()[-1]) if error else "")
 
     def _on_intake(self, pid: str, answers: dict, path, iset: InstructionSet) -> None:
         if self.state != State.SETUP:
+            return
+        if self.decider == "llm" and not self.llm_ready:     # this group needs a working LLM
+            self._check_llm()
+            self.window.intake.set_error(t("intake.err_llm"))
             return
         keys = ("condition", "gaze_source_name", "llm_client", "gamification", "decider")
         choice = SetupChoice(participant_id=pid, instruction_set_path=path, instruction_set=iset,
@@ -301,19 +257,16 @@ class SessionController(QObject):
         base = choice.instruction_set
         if not choice.gamification:  # start without guide / badges (experimenter setting)
             base = base.model_copy(update={"settings": InstructionSettings(hidden_elements=["gamification"])})
-        ladder: list[InstructionSet] = []
-        ladder_src = ""
-        if choice.decider in AUTO_DECIDERS:   # built before the session folder exists (may raise)
-            descriptions = {p: i.description for p, i in self.repo.catalog().by_path().items()}
-            ladder, ladder_src = make_ladder(base, self.templates, self.cfg.llm.max_text_chars, descriptions,
-                                         self.cfg.resolve(self.cfg.paths.ladders))
+        # before the session folder exists (may raise)
+        ladder, ladder_src = make_ladder(base, self.cfg.resolve(self.cfg.paths.ladders))
         meta = SessionMeta(
             participant_id=choice.participant_id, condition=choice.condition, decider=choice.decider,
             gaze_source=choice.gaze_source_name, llm_client=choice.llm_client,
             instruction_set_file=choice.instruction_set_path.name, questionnaire=choice.questionnaire,
             gamification_at_start=choice.gamification, app_version=self.cfg.app.version, started_at=wall_now(),
         )
-        self.logger = SessionLogger(self.cfg.resolve(self.cfg.paths.sessions), meta, DEFAULT_CONFIG_PATH)
+        self.logger = SessionLogger(self.cfg.resolve(self.cfg.paths.sessions), meta, DEFAULT_CONFIG_PATH,
+                                    lambda message: self._set_problem(t("cockpit.write_failed", error=message)))
         self.choice = choice
         if self.source is not source:
             self.source = source
@@ -331,7 +284,7 @@ class SessionController(QObject):
             self.checker_service.crashed.connect(lambda jid, msg: self._log_error("verification", f"{jid}: {msg}"))
         self.started.emit()
         self._start_run(detail={"decider": choice.decider, "ladder_source": ladder_src,
-                                "ladder_steps": [v.n_steps for v in ladder]} if ladder else None)
+                                "ladder_steps": [v.n_steps for v in ladder]})
 
     def end_session(self) -> None:
         """Experimenter ends the session: final questionnaire first (if enabled), then finish."""
@@ -377,7 +330,7 @@ class SessionController(QObject):
 
     def _close_when_checks_done(self, deadline: float) -> None:
         """Camera checks still running keep the log open (bounded); then everything is closed."""
-        if (self.checks_pending > 0 or self._advice_pending > 0) and time.monotonic() < deadline:
+        if (self.checks_pending > 0 or self._advice_pending > 0 or self._advice_waiting is not None) and time.monotonic() < deadline:
             QTimer.singleShot(200, lambda: self._close_when_checks_done(deadline))
             return
         self._close_now()
@@ -402,7 +355,7 @@ class SessionController(QObject):
             self.force_end()
         self.wait_for_tasks(timeout_ms)
         deadline = time.monotonic() + 3.0
-        while (self._tasks or self._advice_pending > 0 or self.checks_pending > 0) and time.monotonic() < deadline:
+        while (self._tasks or self._advice_waiting is not None or self.checks_pending > 0) and time.monotonic() < deadline:
             QCoreApplication.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 50)
             time.sleep(0.01)
         QCoreApplication.processEvents()
@@ -410,7 +363,7 @@ class SessionController(QObject):
 
     def wait_for_tasks(self, timeout_ms: int) -> None:
         """Called on application exit: let running LLM calls finish (bounded)."""
-        for task, _, _ in list(self._tasks.values()):
+        for task, _ in list(self._tasks.values()):
             task.wait(timeout_ms)
         if self.checker_service is not None:
             self.checker_service.wait_idle(timeout_ms / 1000)
@@ -456,12 +409,9 @@ class SessionController(QObject):
             return
         summary = self._add_summary(run)
         if summary is not None:
-            self._run_advice(run)
-        self.runs_since_feedback += 1
-        if self.runs_since_feedback < self.cfg.loop.feedback_every_n_repetitions:
-            self._start_run()
-            return
-        self.runs_since_feedback = 0
+            self._advise(run, self.cfg.verification.decision_wait_s)
+        else:                                    # no metrics for this run: nobody can decide
+            self._answers = {"rules": None, "llm": None}
         self._transition(State.SAVED, {"run": run, "repetition": self.repetition})
         show_time = self.cfg.gamification.show_completion_time and self._gamified(self.current_set)
         duration = summary.totals.total_duration_s if (summary and show_time) else None
@@ -483,54 +433,85 @@ class SessionController(QObject):
         self.summary_added.emit(summary)
         return summary
 
-    # --- shadow advice ------------------------------------------------------------------------
-    def _run_advice(self, run: int) -> None:
-        """Rule engine now, LLM in the background; both only logged (never change the flow)."""
-        adv = self.cfg.advice
-        use_rules = adv.rules or self.decider == "rules"      # the deciding engine always runs
-        use_llm = adv.llm or self.decider == "llm"
-        if not (use_rules or use_llm):
-            return
-        try:
-            rule_cfg = load_rule_config(self.cfg.resolve(self.cfg.paths.rule_engine))
-            points = [run_point_from_summary(s) for s in self.history.all()]
-            features = build_features(points, self.condition, rule_cfg.features)
-            if self.ladder:   # level ladder: per-step errors, repair candidates, ladder position
-                features.update(ladder_features(self.history.all(), self.current_set, self.level_index, self.ladder,
-                                                rule_cfg.repair, rule_cfg.max_errors_last_run))
-        except Exception as exc:  # noqa: BLE001 - advice must never disturb the session
-            self._log_error("advice", f"run {run}: {exc}")
-            return
-        if use_rules:
-            self._add_advice(rules_record(run, features, rule_cfg))
-        if use_llm and self.llm is not None:
-            ref = load_reference(self.cfg.resolve(self.cfg.paths.reference))
-            args = (self.llm, self.templates, features, ref, adv.reference_group, rule_cfg, run)
-            self._advice_pending += 1
-            self._run_task(lambda: advice_job(*args), self._advice_done)
+    # --- the answers of both engines ------------------------------------------------------------
+    def _advise(self, run: int, wait_s: float) -> None:
+        """Let both engines answer for `run` as soon as its camera checks are done (at most wait_s)."""
+        self._answers = {}
+        self._advice_token += 1                       # answers for older data no longer count
+        waiting, self._advice_waiting = self._advice_waiting is not None, run
+        if not waiting:
+            self._wait_for_checks(time.monotonic() + wait_s)
 
-    def _advice_done(self, res: Optional[dict], error: Optional[str]) -> None:
-        self._advice_pending = max(0, self._advice_pending - 1)
+    def _wait_for_checks(self, deadline: float) -> None:
+        if self.checks_pending > 0 and time.monotonic() < deadline:
+            QTimer.singleShot(100, lambda: self._wait_for_checks(deadline))
+            return
+        run, self._advice_waiting = self._advice_waiting, None
+        if run == self.run:                           # the next repetition has not started meanwhile
+            self._run_advice(run)
+
+    def _run_advice(self, run: int) -> None:
+        """Rule engine now, LLM in the background. A failure here never disturbs the session."""
+        self._answers, token = {}, self._advice_token
+        try:
+            runs = self.history.all()
+            rule_cfg = load_rule_config(self.cfg.resolve(self.cfg.paths.rule_engine))
+            features = build_features([run_point_from_summary(s) for s in runs], rule_cfg.features)
+            features.update(ladder_features(runs, self.current_set, self.level_index, self.ladder, rule_cfg.repair,
+                                            rule_cfg.max_errors_last_run))
+            self._advised_errors = self._error_steps()
+            if self.decider == "rules" or self.cfg.advice.rules:
+                self._add_advice(rules_record(run, features, rule_cfg), token)
+        except Exception as exc:  # noqa: BLE001 - logged, the version is kept
+            self._log_error("advice", f"run {run}: {exc}")
+            self._answers = {"rules": None, "llm": None}
+            return
+        if self.uses_llm and self.llm is not None:
+            args = (self.llm, self.templates, features, rule_cfg, run, self.cfg.llm.advice_max_retries)
+            self._advice_pending += 1
+            self._run_task(lambda: advice_job(*args), lambda res, err: self._advice_done(res, err, token))
+
+    def _advice_done(self, res: Optional[dict], error: Optional[str], token: int) -> None:
+        self._advice_pending -= 1
+        for call in (res or {}).get("calls", []):
+            self._add_llm_record(call)
         if error is None and res is not None:
-            self._add_llm_record(res["call"])
-            self._add_advice(res["record"])
+            self._add_advice(res["record"], token)
         else:
             self._log_error("advice", error or "no result")
-        if self.auto:
-            self._try_decide()     # the LLM decider's answer may be what the waiting screen waits for
+            if token == self._advice_token:
+                self._answers["llm"] = None
+        self._try_decide()     # the waiting screen may wait for this answer
 
-    def _add_advice(self, rec: AdviceRecord) -> None:
-        self.advice.append(rec)
+    def _add_advice(self, rec: AdviceRecord, token: int) -> None:
+        if token != self._advice_token:
+            return                                    # based on data that has changed since (call is logged)
+        self._answers[rec.engine] = rec
+        self.advice = [a for a in self.advice if (a.run, a.engine) != (rec.run, rec.engine)] + [rec]
         if self.logger is not None:
             self.logger.log_advice(rec)
+        if rec.engine == "llm":
+            self._set_problem("" if rec.valid else t("cockpit.llm_failed", run=rec.run, error="; ".join(rec.errors)))
         self.advice_added.emit(rec)
+
+    def _error_steps(self) -> list[tuple[int, int]]:
+        return [(s.run, m.step_index) for s in self.history.all() for m in s.steps if m.observer_errors]
 
     # --- observer verification ---------------------------------------------------------------
     def observe(self, verdict: str) -> Optional[ObservationRecord]:
-        """Experimenter verification of the current step ('correct' | 'error')."""
-        if self.state != State.PLAYING or verdict not in ("correct", "error") or not self.player.is_active:
+        """Experimenter verification of the current step ('correct' | 'error'). On the "completed"
+        screen it means the last step: the participant may be faster than the observer."""
+        step = self.observable_step
+        if step is None or verdict not in ("correct", "error"):
             return None
-        return self._apply_verdict(self.run, self.player.current, verdict, "observer")
+        return self._apply_verdict(self.run, step, verdict, "observer")
+
+    @property
+    def observable_step(self) -> Optional[int]:
+        """The step an observer verdict is stored for now (0-based), or None."""
+        if self.state == State.PLAYING and self.player.is_active:
+            return self.player.current
+        return self.current_set.n_steps - 1 if self.state == State.SAVED else None
 
     def _apply_verdict(self, run: int, step_index: int, verdict: str, source: str,
                        verification_id: Optional[int] = None) -> Optional[ObservationRecord]:
@@ -554,6 +535,12 @@ class SessionController(QObject):
             if self.logger is not None:
                 self.logger.write_summaries(self.history.all())
             self.summary_updated.emit(updated)
+            if (run == self.run and self.state in (State.SAVED, State.ANALYSING) and self._advice_waiting is None
+                    and self._error_steps() != self._advised_errors):
+                self._advice_waiting = run            # collect verdicts that arrive together, then decide again
+                self._answers = {}
+                self._advice_token += 1
+                QTimer.singleShot(self.cfg.loop.verdict_settle_ms, lambda: self._wait_for_checks(time.monotonic()))
         self.observation_added.emit(rec)
         return rec
 
@@ -626,151 +613,50 @@ class SessionController(QObject):
     def checks_pending(self) -> int:
         return len(self._photo_jobs) + (self.checker_service.pending if self.checker_service else 0)
 
-    # --- feedback (P3 / P4) --------------------------------------------------------------------
+    # --- decision ------------------------------------------------------------------------------
     def _on_saved_continue(self) -> None:
+        """Waiting screen until the decider's answer for this repetition is there."""
         if self.state != State.SAVED:
             return
-        if self.auto:
-            self._auto_decide()
-            return
-        self._transition(State.FEEDBACK, {"repetition": self.repetition})
-        self.window.assess.start(self.current_set.settings, self.cfg.feedback.difficulty_options)
-        self.window.show_page(self.window.assess)
-
-    def _on_feedback(self, request: ParticipantRequest) -> None:
-        if self.state != State.FEEDBACK:
-            return
-        detail = request.model_dump(mode="json")
-        self.feedback = {**detail, "repetition": self.repetition, "status": "pending"}
-        if request.is_empty:
-            self._decision("continue", self.current_set.version_level, None, detail)
-            self._set_feedback_status("no change")
-            self._start_run(detail={"after": "continue"})
-            return
-        self._decision("request", self.current_set.version_level, None, detail)
-        problems = check_request(self.current_set.settings, request)
-        if problems:  # the feedback UI prevents this; guard anyway
-            self._log_error("request", "; ".join(problems))
-            self._set_feedback_status("invalid")
-            self._start_run(detail={"after": "invalid_request"})
-            return
-        self.request = request
-        self.previous_requests.append({"repetition": self.repetition, "request": detail,
-                                       "target_settings": None, "decision": "pending"})
-        self._set_feedback_status("processing")
-        self._transition(State.ANALYSING, {"request": detail})
-        self.window.analysing.show_analysing(self.condition)
-        self.window.show_page(self.window.analysing)
-        rules = self.repo.rules().render()
-        summaries = self.history.last(self.cfg.loop.history_k)
-        history = [dict(p) for p in self.previous_requests[:-1]]
-        args = (self.llm, self.templates, rules, self.condition, self.base_set, self.current_set, summaries,
-                request, history, self.run)
-        self._run_task(lambda: analysis_job(*args), self._analysis_done, self.cfg.loop.analysing_min_display_s)
-
-    def _analysis_done(self, res: Optional[dict], error: Optional[str]) -> None:
-        if self.state != State.ANALYSING:
-            return  # session ended meanwhile
-        if error is not None or res is None:  # unexpected worker crash
-            self._log_error("analysis", error or "no result")
-            plan = fallback_plan(self.current_set.settings, self.request, "worker error")
-        else:
-            self._add_llm_record(res["record"])
-            plan = res["result"]
-        self.plan = plan
-        self.target = target_settings(self.current_set.settings, self.request, plan.target_merge_level)
-        self.previous_requests[-1]["target_settings"] = self.target.model_dump(mode="json")
-        new_level = max(v.version_level for v in self.versions) + 1
-        if self.target.merge_level == self.current_set.settings.merge_level:
-            self._apply_change(self.current_set.model_copy(update={"settings": self.target,
-                                                                    "version_level": new_level}), [])
-        elif self.target.merge_level == 0:
-            self._apply_change(self.base_set.model_copy(update={"settings": self.target,
-                                                                 "version_level": new_level}), [])
-        else:
-            self._transition(State.GENERATING, {"target_settings": self.target.model_dump(mode="json"),
-                                                "keep_detailed_steps": plan.keep_detailed_steps})
-            self.window.analysing.show_generating()
-            descriptions = {p: i.description for p, i in self.repo.catalog().by_path().items()}
-            args = (self.llm, self.templates, self.base_set, self.target, plan.keep_detailed_steps, self.request,
-                    new_level, self.cfg.llm.generation_max_retries, self.cfg.llm.max_text_chars, descriptions,
-                    self.run)
-            self._run_task(lambda: generation_job(*args), self._generation_done, 0.0)
-
-    def _generation_done(self, res: Optional[dict], error: Optional[str]) -> None:
-        if self.state != State.GENERATING:
-            return
-        for rec in (res or {}).get("records", []):
-            self._add_llm_record(rec)
-        new: Optional[InstructionSet] = (res or {}).get("set")
-        if error is not None or new is None:
-            self._log_error("generation", error or "no valid instruction set after retry")
-            self.previous_requests[-1]["decision"] = "generation_failed"
-            self._set_feedback_status("failed")
-            self.window.analysing.show_notice(t("analysing.failed_title"), t("analysing.failed_text"))
-            QTimer.singleShot(int(self.cfg.loop.notice_display_s * 1000),
-                              lambda: self._start_run(detail={"after": "generation_failed"})
-                              if self.state == State.GENERATING else None)
-            return
-        self._apply_change(new, (res or {}).get("records", []))
-
-    def _apply_change(self, new: InstructionSet, records: list) -> None:
-        """The participant asked for this change: it is applied right away and the notice only
-        says what changed (no trial run, nothing to accept)."""
-        # reuse an identical earlier version (e.g. going back to a layout used before)
-        key = structure_key(new)
-        new = next((v for v in self.versions if structure_key(v) == key), new)
-        old = self.current_set
-        items = describe_change(old.settings, new.settings)
-        texts_changed = (len(new.steps) != len(old.steps)
-                         or any(s.text != b.text for s, b in zip(new.steps, old.steps)))
-        if records and texts_changed:
-            items.append(t("changes.texts"))
-        level_up = None
-        if self._gamified(new) and new.settings.merge_level > old.settings.merge_level:
-            level_up = t("change_notice.level_up", level=t(f"player.level.{new.settings.merge_level}"))
-        self._decision("applied", old.version_level, new.version_level)
-        self.previous_requests[-1]["decision"] = "applied"
-        self._set_feedback_status("applied")
-        self._set_version(new)
-        self._transition(State.CHANGE_NOTICE, {"version": new.version_level,
-                                               "settings": new.settings.model_dump(mode="json")})
-        self.window.change_notice.show_notice(self.plan.participant_message, items or [t("changes.none")], level_up)
-        self.window.show_page(self.window.change_notice)
-
-    def _on_change_continue(self) -> None:
-        if self.state == State.CHANGE_NOTICE:
-            self._start_run(detail={"after": "applied"})
-
-    # --- automatic level changes (decider rules / llm) -------------------------------------------
-    def _auto_decide(self) -> None:
-        """Waiting screen until the decider's answer for this repetition is there (rules: at once)."""
+        now = time.monotonic()
         self._decide_run = self.run
-        self._decide_after = time.monotonic() + self.cfg.loop.analysing_min_display_s
+        self._decide_after = now + self.cfg.loop.analysing_min_display_s
+        self._decide_until = now + self.cfg.llm.decision_timeout_s
         self._transition(State.ANALYSING, {"decider": self.decider, "run": self.run, "level": self.level_index})
-        self.window.analysing.show_analysing(self.condition, auto=True)
         self.window.show_page(self.window.analysing)
         self._try_decide()
 
-    def _decider_record(self, run: int) -> Optional[AdviceRecord]:
-        return next((a for a in reversed(self.advice) if a.run == run and a.engine == self.decider), None)
+    def _on_change_continue(self) -> None:
+        if self.state == State.CHANGE_NOTICE:
+            self._start_run(detail={"after": "auto_change"})
 
     def _try_decide(self) -> None:
         if self.state != State.ANALYSING or self._decide_run is None:
             return
-        rec = self._decider_record(self._decide_run)
-        if rec is None and self.decider == "llm" and self._advice_pending > 0:
-            QTimer.singleShot(100, self._try_decide)          # LLM call still running
+        now = time.monotonic()
+        answered = self.decider in self._answers
+        if not answered and now < self._decide_until:         # LLM call or camera checks still running
+            QTimer.singleShot(100, self._try_decide)
             return
-        remaining = self._decide_after - time.monotonic()
-        if remaining > 0:                                     # same minimum waiting time in both groups
-            QTimer.singleShot(int(remaining * 1000) + 1, self._try_decide)
+        if now < self._decide_after:                          # same minimum waiting time in both groups
+            QTimer.singleShot(int((self._decide_after - now) * 1000) + 1, self._try_decide)
             return
         run, self._decide_run = self._decide_run, None
-        self._apply_auto(run, rec)
+        if not answered:
+            self._advice_token += 1                           # a later answer no longer counts
+            self._log_error("decision", f"run {run}: no answer within {self.cfg.llm.decision_timeout_s} s")
+            self._set_problem(t("cockpit.decision_timeout", run=run))
+        try:
+            self._apply_auto(run, self._answers.get(self.decider))
+        except Exception as exc:  # noqa: BLE001 - never leave the participant on the waiting screen
+            log.exception("decision could not be applied")
+            self._log_error("decision", f"run {run}: {exc.__class__.__name__}: {exc}")
+            if self.state == State.ANALYSING:
+                self._start_run(detail={"after": "decision_error"})
 
     def _target(self, action: str, rec: AdviceRecord) -> Optional[tuple[int, tuple[int, ...]]]:
-        """(level, split steps 0-based) the action leads to, or None if it changes nothing."""
+        """(level, split steps 0-based) the action leads to, or None if it changes nothing. The
+        validation already refuses impossible actions; this is the second line of defence."""
         level, split, top = self.level_index, tuple(self.current_set.settings.split_steps), len(self.ladder) - 1
         if action == "merge":
             return (level, ()) if split else ((level + 1, ()) if level < top else None)
@@ -797,7 +683,8 @@ class SessionController(QObject):
                   "action": res.action if res else None, "confidence": res.confidence if res else None,
                   "reason": res.reason if res else ("; ".join(rec.errors) if rec else "no decision available"),
                   "level": self.level_index, "max_level": top,
-                  "split_steps": [i + 1 for i in old.settings.split_steps]}
+                  "split_steps": [i + 1 for i in old.settings.split_steps],
+                  "checks_to_review": sum(r.run == run for r in self.review_queue)}
         target = self._target(res.action, rec) if (res is not None and res.adapt_now) else None
         if target is None:
             self._decision("auto_keep", old.version_level, None, detail)
@@ -812,13 +699,13 @@ class SessionController(QObject):
         level_up = None
         if self._gamified(new) and new.settings.merge_level > old.settings.merge_level:
             level_up = t("change_notice.level_up", level=t(f"player.level.{new.settings.merge_level}"))
-        message = {"repair": "change_notice.repair_message", "down": "change_notice.down_message"}.get(
-            res.action, "change_notice.auto_message")
+        message = {"repair": "change_notice.repair_message", "down": "change_notice.down_message",
+                   "merge": "change_notice.merge_message"}[res.action]
         self._set_version(new)
         self._transition(State.CHANGE_NOTICE, {"version": new.version_level, "level": level, "action": res.action,
                                                "decider": self.decider,
                                                "settings": new.settings.model_dump(mode="json")})
-        self.window.change_notice.show_notice(t(message), items or [t("changes.none")], level_up, auto=True)
+        self.window.change_notice.show_notice(t(message), items, level_up)
         self.window.show_page(self.window.change_notice)
 
     # --- post survey ---------------------------------------------------------------------------
@@ -882,10 +769,10 @@ class SessionController(QObject):
         return n
 
     # --- helpers ------------------------------------------------------------------------------
-    def _set_feedback_status(self, status: str) -> None:
-        if self.feedback:
-            self.feedback["status"] = status
-            self.feedback_updated.emit(dict(self.feedback))
+    def _set_problem(self, text: str) -> None:
+        if text != self.problem:
+            self.problem = text
+            self.problem_changed.emit(text)
 
     def _set_version(self, iset: InstructionSet) -> None:
         self.current_set = iset
@@ -920,13 +807,12 @@ class SessionController(QObject):
         self.state = to
         self.state_changed.emit(to.value)
 
-    def _run_task(self, fn: Callable[[], Any], on_done: Callable[[Any, Optional[str]], None],
-                  min_display_s: float = 0.0) -> None:
+    def _run_task(self, fn: Callable[[], Any], on_done: Callable[[Any, Optional[str]], None]) -> None:
         tid = next(self._task_ids)
         task = _Task(tid, fn, self)
         task.done.connect(self._task_done)
         task.finished.connect(task.deleteLater)  # 'finished' is delivered after 'done'
-        self._tasks[tid] = (task, on_done, time.monotonic() + min_display_s)
+        self._tasks[tid] = (task, on_done)
         task.start()
 
     @Slot(int, object, object)
@@ -934,6 +820,4 @@ class SessionController(QObject):
         entry = self._tasks.pop(tid, None)
         if entry is None:
             return
-        _, on_done, not_before = entry
-        delay_ms = max(0, int((not_before - time.monotonic()) * 1000))
-        QTimer.singleShot(delay_ms, lambda: on_done(result, error))
+        entry[1](result, error)

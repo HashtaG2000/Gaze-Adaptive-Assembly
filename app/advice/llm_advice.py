@@ -1,95 +1,59 @@
-"""LLM advice: the same features as the rule engine, soft guidance instead of thresholds, plus the
-learning curve of an earlier study as a reference. Prompt wording: data/prompts/advice.txt.
+"""LLM advice: the same features as the rule engine, soft guidance instead of thresholds.
+Both engines get the same data, so only the way of deciding differs. Prompt: data/prompts/advice.txt.
 
-advice_job() is pure (runs in a worker thread): build prompt -> call -> validate. Invalid output
-counts as "no advice" and is logged with its errors, exactly like the other LLM calls.
+advice_job() is pure (runs in a worker thread): build prompt -> call -> validate. An answer that is
+not valid, not allowed or contradicts the data is sent back once with the list of mistakes
+(llm.advice_max_retries); after that it counts as "no decision". Every attempt is logged.
 """
 from __future__ import annotations
 
 import json
 import time
-from pathlib import Path
 from typing import Any, Optional
 
 from pydantic import ValidationError
 
 from app import clock
 from app.advice.rules import RuleConfig, allowed_actions, decide
-from app.core.files import FileCache, read_json
 from app.llm.client import LLMClient, LLMError
 from app.llm.prompts import PromptTemplates
-from app.llm.validate import _parse_json, _pydantic_errors
+from app.llm.validate import parse_json, pydantic_errors
 from app.models import LLMCallRecord, ValidationOutcome
-from app.models.advice import AdviceRecord, AdviceResult
+from app.models.advice import AdviceRecord, AdviceResult, LLMAnswer
 from app.pipeline.logger import wall_now
 
-_refs: FileCache[dict] = FileCache(read_json, max_entries=4)
+CHECKED_FACTS = ("time_check", "gaze_check", "errors_last_run")
 
 
-def load_reference(path: Path) -> Optional[dict]:
-    p = Path(path)
-    try:
-        return _refs.get(p) if p.is_file() else None
-    except (OSError, ValueError):
-        return None
-
-
-def reference_rows(ref: Optional[dict], group: str, condition: str) -> list[dict[str, Any]]:
-    """Typical learning curve per repetition from the earlier study."""
-    g = (ref or {}).get("groups", {}).get(group)
-    if not g:
-        return []
-    rows = []
-    for r in g.get("runs", []):
-        row: dict[str, Any] = {"repetition": r["run"], "rel_to_first_run_median": r.get("rel_time_median")}
-        row["share_pct_mean"] = {k: v.get("mean") for k, v in (r.get("share_pct") or {}).items()}
-        rows.append(row)
-    return rows
-
-
-def build_advice_prompt(templates: PromptTemplates, features: dict[str, Any], ref: Optional[dict], group: str,
+def build_advice_prompt(templates: PromptTemplates, features: dict[str, Any],
                         rule_cfg: RuleConfig) -> tuple[str, dict[str, Any], dict[str, Any]]:
-    allowed = allowed_actions(features, rule_cfg.max_merge_level)
-    rows = reference_rows(ref, group, features["condition"])
-    payload = {"features": features, "allowed_actions": allowed, "reference": rows}
-    schema = AdviceResult.model_json_schema()
+    allowed = allowed_actions(features, rule_cfg)
+    schema = LLMAnswer.model_json_schema()
     # only the allowed actions can be generated (structured output); validate_advice checks again
     schema["properties"]["action"]["enum"] = list(allowed)
-    ref_doc = (f"{(ref or {}).get('groups', {}).get(group, {}).get('label', group)} group of an earlier study "
-               f"({(ref or {}).get('task', 'different task')}); typical, not a target") if rows else "none available"
     prompt = templates.render(
-        "advice", condition=features["condition"], repetition=features["repetition"],
-        allowed=", ".join(allowed), reference_doc=ref_doc,
-        reference=json.dumps(rows, ensure_ascii=False, indent=1),
+        "advice", repetition=features["repetition"], allowed=", ".join(allowed),
         features=json.dumps(features, ensure_ascii=False, indent=1), schema=json.dumps(schema, ensure_ascii=False))
-    return prompt, schema, payload
+    return prompt, schema, {"features": features, "allowed_actions": allowed}
 
 
-def validate_advice(raw: Optional[str], features: dict[str, Any], max_merge_level: int = 2
+def validate_advice(raw: Optional[str], features: dict[str, Any], rule_cfg: RuleConfig
                     ) -> tuple[Optional[AdviceResult], ValidationOutcome]:
     try:
-        data = _parse_json(raw)
-    except (ValueError, json.JSONDecodeError) as exc:
-        return None, ValidationOutcome(ok=False, errors=[f"not valid JSON: {exc}"])
-    try:
-        res = AdviceResult.model_validate_json(json.dumps(data), strict=True)
+        ans = LLMAnswer.model_validate_json(json.dumps(parse_json(raw)), strict=True)
     except ValidationError as exc:
-        return None, ValidationOutcome(ok=False, errors=_pydantic_errors(exc))
-    errors = []
-    allowed = allowed_actions(features, max_merge_level)
-    if res.action not in allowed:
-        errors.append(f"action {res.action!r} not allowed now (allowed: {allowed})")
-    if res.adapt_now != (res.action != "none"):
-        errors.append("adapt_now must be true exactly when action is not 'none'")
+        return None, ValidationOutcome(ok=False, errors=pydantic_errors(exc))
+    except ValueError as exc:
+        return None, ValidationOutcome(ok=False, errors=[f"not valid JSON: {exc}"])
+    errors = [f"{k} is {features[k]!r} in the features, not {getattr(ans, k)!r}"
+              for k in CHECKED_FACTS if getattr(ans, k) != features[k]]
+    allowed = allowed_actions(features, rule_cfg)
+    if ans.action not in allowed:
+        errors.append(f"action {ans.action!r} not allowed now (allowed: {allowed})")
     if errors:
         return None, ValidationOutcome(ok=False, errors=errors)
-    return res, ValidationOutcome(ok=True)
-
-
-def mock_advice(payload: dict[str, Any]) -> dict[str, Any]:
-    """Deterministic stand-in: the default rules, reported with lower confidence."""
-    res = decide(payload["features"], RuleConfig())
-    return {"adapt_now": res.adapt_now, "action": res.action, "confidence": 0.7, "reason": f"[mock] {res.reason}"}
+    return (AdviceResult(adapt_now=ans.action != "none", action=ans.action, confidence=ans.confidence,
+                         reason=ans.reason), ValidationOutcome(ok=True))
 
 
 def rules_record(run: int, features: dict[str, Any], cfg: RuleConfig) -> AdviceRecord:
@@ -99,25 +63,33 @@ def rules_record(run: int, features: dict[str, Any], cfg: RuleConfig) -> AdviceR
                         latency_s=round(time.perf_counter() - t0, 4), features=features)
 
 
-def advice_job(client: LLMClient, templates: PromptTemplates, features: dict[str, Any], ref: Optional[dict],
-               group: str, rule_cfg: RuleConfig, run: int) -> dict[str, Any]:
-    """LLM advice for one repetition -> {"record": AdviceRecord, "call": LLMCallRecord}."""
-    prompt, schema, payload = build_advice_prompt(templates, features, ref, group, rule_cfg)
-    t0 = time.perf_counter()
-    raw, err = None, None
-    try:
-        raw = client.complete_json("advice", prompt, schema, payload)  # type: ignore[arg-type]
-    except LLMError as exc:
-        err = str(exc)
-    except Exception as exc:  # noqa: BLE001 - provider SDK bugs: never kill the worker
-        err = f"{exc.__class__.__name__}: {exc}"
-    latency = round(time.perf_counter() - t0, 3)
-    if err is None:
-        result, outcome = validate_advice(raw, features, rule_cfg.max_merge_level)
-    else:
-        result, outcome = None, ValidationOutcome(ok=False, errors=[f"LLM call failed: {err}"])
-    call = LLMCallRecord(t=clock.now(), wall_time=wall_now(), call="advice", client=client.name, prompt=prompt,
-                         raw_response=raw, validation=outcome, error=err, latency_s=latency, run=run)
+def advice_job(client: LLMClient, templates: PromptTemplates, features: dict[str, Any], rule_cfg: RuleConfig,
+               run: int, max_retries: int) -> dict[str, Any]:
+    """LLM advice for one repetition -> {"record": AdviceRecord, "calls": [LLMCallRecord, ...]}."""
+    first_prompt, schema, payload = build_advice_prompt(templates, features, rule_cfg)
+    prompt, calls, result, started = first_prompt, [], None, time.perf_counter()
+    for attempt in range(1, max_retries + 2):
+        t0 = time.perf_counter()
+        raw, err = None, None
+        try:
+            raw = client.complete_json(prompt, schema, payload)
+        except LLMError as exc:
+            err = str(exc)
+        except Exception as exc:  # noqa: BLE001 - client bugs: never kill the worker
+            err = f"{exc.__class__.__name__}: {exc}"
+        if err is None:
+            result, outcome = validate_advice(raw, features, rule_cfg)
+        else:
+            outcome = ValidationOutcome(ok=False, errors=[f"LLM call failed: {err}"])
+        calls.append(LLMCallRecord(t=clock.now(), wall_time=wall_now(), call="advice", client=client.name,
+                                   attempt=attempt, prompt=prompt, raw_response=raw, validation=outcome, error=err,
+                                   latency_s=round(time.perf_counter() - t0, 3), run=run))
+        if result is not None:
+            break
+        if raw is not None:      # answered, but wrongly: say what was wrong
+            prompt = first_prompt + "\n" + templates.render("advice_retry", errors="\n".join(
+                f"- {e}" for e in outcome.errors), answer=raw)
     record = AdviceRecord(t=clock.now(), wall_time=wall_now(), run=run, engine="llm", client=client.name,
-                          result=result, valid=outcome.ok, errors=outcome.errors, latency_s=latency, features=features)
-    return {"record": record, "call": call}
+                          result=result, valid=result is not None, errors=calls[-1].validation.errors,
+                          latency_s=round(time.perf_counter() - started, 3), features=features)
+    return {"record": record, "calls": calls}

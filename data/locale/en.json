@@ -18,7 +18,8 @@
     "err_missing": "Please complete: {fields}",
     "err_no_sets": "No instructions found. Please contact the experimenter.",
     "err_start": "Cannot start: {error}",
-    "number_hint": "Type a number ({min}–{max})"
+    "number_hint": "Type a number ({min}–{max})",
+    "err_llm": "One moment please, the system is still getting ready. Please press Start again in a few seconds or tell the experimenter."
   },
   "player": {
     "step_of": "Step {n} of {total}",
@@ -55,95 +56,24 @@
     "title": "Repetition {n} completed!",
     "text": "All {steps} steps saved successfully.",
     "text_time": "All {steps} steps saved successfully (completion time: {time} s).",
-    "review": "Let's review your experience with this layout.",
-    "continue": "Continue to feedback",
+    "continue": "Continue",
     "badge_best": "New personal best!",
     "badge_correct": "{n} steps verified correct",
     "badge_points": "+{n} points"
   },
-  "assess": {
-    "part1_title": "Layout assessment (part 1 of 2)",
-    "part1_subtitle": "Rate your experience and tell us if you want a more compact view.",
-    "q_difficulty": "1. How difficult was this layout?",
-    "difficulty": {
-      "easy": "Easy",
-      "medium": "Medium",
-      "hard": "Hard"
-    },
-    "q_compact": "2. Would you like a compacted version of this layout?",
-    "compact": {
-      "compress": "Yes (combine steps)",
-      "keep": "No (keep separate steps)",
-      "detail": "More detailed (split steps again)"
-    },
-    "compact_max": "The steps are already combined as much as possible.",
-    "next_part": "Next: additional changes",
-    "part2_title": "Layout customization (part 2 of 2)",
-    "part2_subtitle": "Select any elements you wish to remove from the display.",
-    "q_changes": "What additional changes do you need?",
-    "remove": {
-      "video": {
-        "label": "Remove videos",
-        "hint": "Keep static images only"
-      },
-      "text": {
-        "label": "Remove text",
-        "hint": "Visual media only"
-      },
-      "image": {
-        "label": "Remove images",
-        "hint": "Keep video and text only"
-      },
-      "gamification": {
-        "label": "Remove gamification",
-        "hint": "Hide the guide, streak and level badges"
-      }
-    },
-    "show": {
-      "video": {
-        "label": "Show videos again",
-        "hint": "Bring the looping videos back"
-      },
-      "text": {
-        "label": "Show text again",
-        "hint": "Bring the instruction text back"
-      },
-      "image": {
-        "label": "Show images again",
-        "hint": "Bring the images back"
-      },
-      "gamification": {
-        "label": "Show gamification again",
-        "hint": "Bring back the guide, streak and level badges"
-      }
-    },
-    "none": {
-      "label": "None of the above",
-      "hint": "Retain all elements"
-    },
-    "last_visible": "At least one of text, images or videos must stay visible.",
-    "submit": "Submit preferences & process"
-  },
   "analysing": {
-    "title": "Processing your preferences",
-    "text_gaze": "One moment please … your answers, your working pace and the eye-tracking data are being evaluated.",
-    "generating_title": "Preparing your new layout",
-    "generating_text": "One moment please …",
-    "failed_title": "The new layout could not be created",
-    "failed_text": "We continue with your current layout.",
-    "auto_title": "Checking your progress",
-    "auto_text_gaze": "One moment please – your working pace and the eye-tracking data are being evaluated."
+    "title": "Checking your progress",
+    "text": "One moment please – your working pace and the eye-tracking data are being evaluated."
   },
   "change_notice": {
-    "title": "Your layout has been updated",
-    "subtitle": "As you asked, based on your answers and your working pace",
+    "title": "Your instructions have changed",
+    "subtitle": "Based on your progress",
     "changes_title": "WHAT HAS CHANGED",
     "continue": "Continue",
     "level_up": "Level up: {level} unlocked",
-    "auto_subtitle": "Based on your progress",
-    "auto_message": "You are doing well, so your instructions are now more compact. Here is what has changed.",
     "repair_message": "A few steps were tricky, so they are now shown in more detail. Here is what has changed.",
-    "down_message": "Let's take it step by step: your instructions are now more detailed again. Here is what has changed."
+    "down_message": "Let's take it step by step: your instructions are now more detailed again. Here is what has changed.",
+    "merge_message": "You are doing well, so your instructions are now more compact. Here is what has changed."
   },
   "changes": {
     "merge_up": {
@@ -155,21 +85,7 @@
       "0": "Picking up and placing are shown as separate steps again."
     },
     "split": "The steps where something went wrong are now shown in more detail.",
-    "unsplit": "The detailed steps are combined again.",
-    "texts": "The instruction texts have been rewritten for you.",
-    "hide": {
-      "text": "The instruction text is now hidden.",
-      "image": "The images are now hidden.",
-      "video": "The videos are now hidden.",
-      "gamification": "The guide and the repetition, streak, points and level badges are now hidden."
-    },
-    "show": {
-      "text": "The instruction text is shown again.",
-      "image": "The images are shown again.",
-      "video": "The videos are shown again.",
-      "gamification": "The guide and the repetition, streak, points and level badges are shown again."
-    },
-    "none": "Your layout stays as it is."
+    "unsplit": "The detailed steps are combined again."
   },
   "survey": {
     "page": "Page {page} of {pages}",
@@ -181,23 +97,12 @@
     "title": "Session complete!",
     "text": "Thank you for taking part. All your answers have been saved. Please let the experimenter know that you are done."
   },
-  "llm_default": {
-    "compress": "Your instructions get shorter: steps you know well are combined.",
-    "detail": "Your instructions get more detailed: steps are shown one by one again.",
-    "keep": "The steps stay the same. The display is adjusted as you asked."
-  },
-  "mock_llm": {
-    "compress": "Sure – let's make your instructions shorter. Steps you handled confidently are combined.",
-    "detail": "Sure – let's make your instructions more detailed. The actions are shown one by one again.",
-    "keep": "The steps stay the same. The display is adjusted the way you asked."
-  },
   "cockpit": {
     "title": "Workspace",
     "subtitle": "Gaze-adaptive assembly study · live control, recordings, enrichments and analysis",
     "preflight": "PRE-FLIGHT SETUP",
     "decider": "Decider (study group)",
     "deciders": {
-      "participant": "participant – asks for changes",
       "rules": "rules – rule engine changes the level",
       "llm": "llm – LLM changes the level"
     },
@@ -225,7 +130,6 @@
     "tracker_stopped": "Tracker stopped",
     "session_running": "Session running – live telemetry in the header.",
     "tabs": {
-      "live": "Live",
       "runs": "Runs",
       "analytics": "Analytics",
       "llm": "LLM calls",
@@ -240,15 +144,8 @@
     "observer_idle": "Verification is available while the participant assembles.",
     "correct": "Correct",
     "error": "Error",
-    "feedback_cache": "PARTICIPANT FEEDBACK CACHE",
-    "fb_difficulty": "Difficulty",
-    "fb_compact": "Compact requested",
-    "fb_removed": "Removed",
-    "fb_shown": "Shown again",
-    "fb_status": "Status",
     "analytics_time": "Assembly time vs. MTM reference (all runs)",
     "analytics_survey": "INTAKE & POST-SURVEY",
-    "analytics_requests": "Change requests: {n} · applied: {applied}",
     "sus_score": "SUS score: {score} / 100",
     "no_survey": "Post-survey not completed yet.",
     "confirm_end_title": "End session",
@@ -275,7 +172,7 @@
     "aoi_dwell": "AOI dwell per step",
     "prompt": "Full input (prompt)",
     "raw": "Raw output",
-    "decisions": "Participant decisions",
+    "decisions": "Decisions",
     "versions": "Version history",
     "decision_columns": [
       "Time",
@@ -283,7 +180,7 @@
       "Decision",
       "From version",
       "To version",
-      "Participant request"
+      "Action and reason"
     ],
     "step_columns": [
       "Step",
@@ -300,8 +197,7 @@
       "intake": "Intake",
       "player": "Instruction player",
       "saved": "Repetition completed",
-      "assess": "Layout assessment",
-      "analysing": "Processing (LLM)",
+      "analysing": "Waiting for the decision",
       "change_notice": "Layout changed",
       "survey": "Post-survey",
       "complete": "Session complete"
@@ -312,7 +208,13 @@
     "back_presses": "back presses",
     "error_steps": "Steps with errors",
     "advice_line": "Shadow advice - first proposal: rules {rules} · LLM {llm}",
-    "tlx_score": "NASA-TLX (mean 1-10): {score}"
+    "tlx_score": "NASA-TLX (mean 1-10): {score}",
+    "analytics_changes": "Instruction changes: {n} of {total} decisions",
+    "last_decision": "Last decision (repetition {run}, {decider}): {action} - {reason}",
+    "llm_not_ready": "The LLM does not work: {error}",
+    "llm_failed": "Repetition {run}: no usable LLM answer ({error}). The instructions were kept.",
+    "write_failed": "DATA IS NOT BEING SAVED: {error}",
+    "decision_timeout": "Repetition {run}: no decision in time. The instructions were kept."
   },
   "archive": {
     "refresh": "Refresh",
@@ -324,8 +226,7 @@
   "author": {
     "tabs": {
       "sets": "Instruction sets",
-      "media": "Media library",
-      "rules": "LLM rules"
+      "media": "Media library"
     },
     "new": "New",
     "duplicate": "Duplicate",
@@ -336,8 +237,6 @@
     "move_up": "Up",
     "move_down": "Down",
     "import_media": "Import files …",
-    "add_rule": "Add rule",
-    "remove_rule": "Remove rule",
     "saved": "Saved.",
     "invalid": "Not saved – please fix:\n{errors}",
     "confirm_delete": "Delete {name}? This cannot be undone.",
@@ -355,18 +254,12 @@
       "Type",
       "Role",
       "Path",
-      "Description (used by the LLM)"
-    ],
-    "rule_columns": [
-      "On",
-      "Category",
-      "Rule"
+      "Description"
     ],
     "id": "ID",
     "title": "Title",
     "media_hint": "Media: relative paths in the media folder, separated by ';' (type and role come from the media library).",
-    "media_desc_hint": "Describe each file in one sentence – the LLM uses the descriptions to choose media for combined steps.",
-    "rules_draft": "Mark rules as draft"
+    "media_desc_hint": "Describe each file in one sentence."
   },
   "workspace": {
     "nav_live": "Live",
@@ -482,5 +375,9 @@
     "study_export_done": "Study export written ({n} recordings):\n{path}",
     "study_export_none": "There are no finished recordings to export.",
     "study_export_failed": "Study export failed"
+  },
+  "ladder": {
+    "pair": "{pick} and {place}",
+    "repeat": "{n}×: {pick} – {places}."
   }
 }

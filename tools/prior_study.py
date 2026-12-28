@@ -8,7 +8,7 @@
 
 Usage (project root):
     .venv\\Scripts\\python -m tools.prior_study summarize ..\\Results_Combined.xlsx
-    .venv\\Scripts\\python -m tools.prior_study replay ..\\Results_Combined.xlsx [--llm mock|ollama|gemini]
+    .venv\\Scripts\\python -m tools.prior_study replay ..\\Results_Combined.xlsx [--llm mock|ollama]
         [--group BUB] [--max-participants 5]
 
 Reading the workbook (sheet Gesamt_Kurz, one row per participant, header in row 2):
@@ -36,12 +36,16 @@ from typing import Any, Optional
 from app.advice.features import RunPoint, build_features
 from app.advice.rules import RuleConfig, decide, load_rule_config
 from app.config import load_config
+from app.loop.ladder import MAX_LEVEL
 
 SHEET = "Gesamt_Kurz"
 GROUP_LABELS = {"BLB": "gaze interaction", "BUB": "buttons", "SPB": "speech"}
 AOI_PREFIX = {"text": "Frames_Text", "image": "Frames_Bild", "video": "Frames_Video", "away": "Frames_Nichts",
               "progress": "Frames_Fortschritt", "next": "Frames_Weiter", "total": "Frames_Komplett"}
 N_RUNS, N_STEPS = 7, 26
+# everybody in the old study stayed on the most detailed level and errors were not recorded
+BASE_LEVEL = {"level": 0, "ladder_max_level": MAX_LEVEL, "split_steps": [], "repair_candidates": [],
+              "error_situation": "no_errors_last_run"}
 
 
 @dataclass
@@ -162,21 +166,20 @@ def _first(decisions: list[dict], engine: str) -> tuple[Optional[int], str]:
     return None, "none"
 
 
-def replay(parts: list[Participant], condition: str, rule_cfg: RuleConfig, llm=None, templates=None, ref=None,
-           ref_group: str = "BUB") -> list[dict[str, Any]]:
+def replay(parts: list[Participant], rule_cfg: RuleConfig, llm=None, templates=None, max_retries: int = 1) -> list[dict[str, Any]]:
     """Every participant, every repetition: what would each engine have done? (old study: no adaptation)"""
     from app.advice.llm_advice import advice_job
     rows = []
     for p in parts:
         pts = run_points(p)
         for k in range(1, N_RUNS + 1):
-            feats = build_features(pts[:k], condition, rule_cfg.features)
+            feats = {**build_features(pts[:k], rule_cfg.features), **BASE_LEVEL}
             res = decide(feats, rule_cfg)
             rows.append({"participant": p.code, "group": p.group, "repetition": k, "engine": "rules",
                          "adapt_now": res.adapt_now, "action": res.action, "confidence": res.confidence,
                          "reason": res.reason, "valid": True, "latency_s": 0.0})
             if llm is not None:
-                out = advice_job(llm, templates, feats, ref, ref_group, rule_cfg, k)
+                out = advice_job(llm, templates, feats, rule_cfg, k, max_retries)
                 rec = out["record"]
                 r = rec.result
                 rows.append({"participant": p.code, "group": p.group, "repetition": k, "engine": "llm",
@@ -193,7 +196,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("command", choices=("summarize", "replay"))
     ap.add_argument("xlsx", type=Path)
-    ap.add_argument("--llm", choices=("none", "mock", "ollama", "gemini"), default="none")
+    ap.add_argument("--llm", choices=("none", "mock", "ollama"), default="none")
     ap.add_argument("--group", choices=("BLB", "BUB", "SPB"))
     ap.add_argument("--max-participants", type=int)
     ap.add_argument("--out", type=Path, help="output file / folder (default: config paths)")
@@ -220,15 +223,13 @@ def main(argv: Optional[list[str]] = None) -> int:
     if a.max_participants:
         parts = parts[:a.max_participants]
     rule_cfg = load_rule_config(cfg.resolve(cfg.paths.rule_engine))
-    llm = templates = ref = None
+    llm = templates = None
     if a.llm != "none":
-        from app.advice.llm_advice import load_reference
         from app.llm.factory import make_llm_client
         from app.llm.prompts import PromptTemplates
         llm = make_llm_client(a.llm, cfg)
         templates = PromptTemplates(cfg.resolve(cfg.paths.prompts))
-        ref = load_reference(cfg.resolve(cfg.paths.reference))
-    rows = replay(parts, "gaze", rule_cfg, llm, templates, ref, cfg.advice.reference_group)
+    rows = replay(parts, rule_cfg, llm, templates, cfg.llm.advice_max_retries)
     out = a.out or cfg.resolve(cfg.paths.exports) / f"prior_replay_{datetime.now():%Y%m%d_%H%M%S}"
     out.mkdir(parents=True, exist_ok=True)
     import pandas as pd

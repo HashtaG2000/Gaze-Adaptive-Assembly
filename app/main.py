@@ -31,6 +31,9 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QWidget  # noqa: E402
 
 from app import i18n  # noqa: E402
 from app.config import AppConfig, ConfigError, load_config  # noqa: E402
+from app.advice.rules import load_rule_config  # noqa: E402
+from app.core.awake import keep_awake  # noqa: E402
+from app.core.gui_gc import GuiGarbageCollector  # noqa: E402
 from app.core.repository import ContentRepository  # noqa: E402
 from app.camera.source import CameraSource  # noqa: E402
 from app.gaze.gazepoint_client import GazepointClient  # noqa: E402
@@ -38,6 +41,7 @@ from app.gaze.mock_server import MockGazeServer  # noqa: E402
 from app.gaze.mouse_source import MouseSource  # noqa: E402
 from app.gaze.source import GazeSource  # noqa: E402
 from app.llm.factory import make_llm_client  # noqa: E402
+from app.llm.prompts import PromptTemplates  # noqa: E402
 from app.loop.controller import SessionController  # noqa: E402
 from app.pipeline.archive import participant_exists  # noqa: E402
 from app.ui.icons import logo  # noqa: E402
@@ -48,10 +52,11 @@ from app.ui.style import FONT_NAME  # noqa: E402
 from app.ui.theme import apply_light_theme  # noqa: E402
 
 log = logging.getLogger("app")
+PROMPT_NAMES = ("advice", "advice_retry", "verification")      # data/prompts/<name>.txt
 
 
 def setup_logging(cfg: AppConfig) -> None:
-    """Rotating log file in paths.logs plus stderr. Never logs API keys (they are never read here)."""
+    """Rotating log file in paths.logs plus stderr."""
     logs = cfg.resolve(cfg.paths.logs)
     handlers: list[logging.Handler] = [logging.StreamHandler()]
     try:
@@ -112,13 +117,23 @@ def check(cfg: AppConfig, repo: ContentRepository, allow_missing_media: bool = F
     catalog = repo.catalog()
     missing = [i.path for i in catalog.items if repo.media_file(i.path) is None]
     print(f"Media catalog: {len(catalog.items)} entries, missing files: {missing or 'none'}")
-    rules = repo.rules()
-    print(f"Rules: {sum(r.enabled for r in rules.rules)} enabled of {len(rules.rules)}")
+    try:
+        print(f"Rule engine: version {load_rule_config(cfg.resolve(cfg.paths.rule_engine)).version}")
+    except ValueError as exc:
+        print(f"Rule engine: PROBLEMS: {exc}")
+        ok = False
+    templates = PromptTemplates(cfg.resolve(cfg.paths.prompts))
+    for name in PROMPT_NAMES:
+        try:
+            templates.get(name)
+        except (OSError, ValueError) as exc:
+            print(f"Prompt '{name}': {exc}")
+            ok = False
     if cfg.post_survey.enabled:
         for sid in cfg.post_survey.surveys:
-            print(f"Post survey '{sid}': {'found' if repo.survey(sid) else 'MISSING'}")
-    key = 'set' if os.environ.get(cfg.llm.gemini.api_key_env) else 'not set'
-    print(f"{cfg.llm.gemini.api_key_env}: {key} (only for the optional Gemini backup; not offered in the menus)")
+            found = repo.survey(sid) is not None
+            print(f"Post survey '{sid}': {'found' if found else 'MISSING'}")
+            ok &= found
     return 0 if ok else 1
 
 
@@ -214,6 +229,7 @@ def main(argv: list[str]) -> int:
     app.setApplicationName(cfg.app.name)
     app.setApplicationVersion(cfg.app.version)
     install_exception_hooks()
+    GuiGarbageCollector(cfg.app.gc_interval_ms, app)
     apply_light_theme(app)              # participant screens are designed light, whatever the OS setting
     app.setFont(QFont(FONT_NAME, 10))
     if cfg.screen.monitor_index >= len(QGuiApplication.screens()):
@@ -235,7 +251,6 @@ def main(argv: list[str]) -> int:
                                    repo.media_dir)
         controller = SessionController(cfg, window, lambda name: make_llm_client(name, cfg), repo)
         try:
-            # e.g. a missing API key fails here, before the participant sees anything
             controller.begin(config, source, camera)
         except Exception as exc:  # noqa: BLE001 - shown to the experimenter
             log.exception("session start failed")
@@ -254,10 +269,12 @@ def main(argv: list[str]) -> int:
         controller.ended.connect(lambda: on_ended(controller, window))
         window.closed.connect(controller.force_end)
         config_box.set_session_active(True)
+        keep_awake(True)
         workspace.attach(controller)
         show_participant_window(window, cfg, args.windowed)
 
     def on_ended(controller: SessionController, window: ParticipantWindow) -> None:
+        keep_awake(False)
         if controller.logger is not None:
             log.info("session saved to %s", controller.logger.dir)
         if window.currentWidget() is not window.complete:
@@ -269,7 +286,7 @@ def main(argv: list[str]) -> int:
     def on_quit() -> None:
         ctl = session.get("controller")
         if isinstance(ctl, SessionController):   # finish running LLM calls, log them, close the files
-            ctl.shutdown(int(max(cfg.llm.gemini.timeout_s, cfg.llm.ollama.timeout_s) * 1000) + 5000)
+            ctl.shutdown(int(cfg.llm.ollama.timeout_s * (cfg.llm.advice_max_retries + 1) * 1000) + 5000)
         win = session.get("window")
         if isinstance(win, ParticipantWindow):
             win.close()

@@ -1,18 +1,16 @@
 {
-  "version": 1,
+  "version": 2,
   "draft": true,
-  "note": "DRAFT thresholds of the rule-based baseline. Starting values follow the earlier study (time levels off after repetition 3-4; video share falls to ~10% by repetition 3). Tune with tools/prior_study.py replay before the study.",
+  "note": "DRAFT thresholds. min_runs_before_up and repair.clean_runs_after_down are safety limits for BOTH deciders; the other values belong to the rule engine. Starting values follow the earlier study: time levels off after repetition 3-4; gaze_tolerance_pts = normal variation between repetitions 4-7 (75th percentile of the change in the gaze share on text + image + video). Tune with tools/prior_study.py replay and tools/simulate_study.py before the study.",
   "features": {
     "time_tolerance": 0.10,
-    "low_share_pct": {"text": 5.0, "image": 5.0, "video": 10.0}
+    "gaze_tolerance_pts": 9.0,
+    "gaze_min_valid_pct": 30.0
   },
-  "min_repetition": 3,
-  "cooldown_runs": 2,
+  "min_runs_before_up": 2,
   "max_errors_last_run": 0,
   "stable_runs_needed": 2,
-  "low_runs_needed": 2,
-  "hide_priority": ["video", "text", "image"],
-  "max_merge_level": 2,
+  "gaze_settled_runs_needed": 1,
   "complexity": {"ratio_ok": 3.0, "ratio_step": 1.0, "extra_runs_per_step": 1, "max_extra_runs": 1},
-  "repair": {"error_runs_needed": 2, "window_runs": 2, "clean_runs_to_remerge": 2}
+  "repair": {"error_runs_needed": 2, "window_runs": 2, "clean_runs_to_remerge": 2, "clean_runs_after_down": 4, "recent_runs_shown": 3}
 }

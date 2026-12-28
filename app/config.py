@@ -44,6 +44,7 @@ class AppInfo(_Strict):
     name: str = "Gaze-Adaptive Assembly Study"
     version: str = "2.0.0"
     locale: str = Field(default="en", pattern=r"^[A-Za-z0-9]{1,10}$")
+    gc_interval_ms: int = Field(default=1000, ge=100, le=60000)   # memory clean-up in the GUI thread
 
 
 class ScreenConfig(_Strict):
@@ -105,22 +106,16 @@ class IntakeConfig(_Strict):
 
 
 class AdviceConfig(_Strict):
-    """Shadow advice after every repetition (logged only, never changes the flow)."""
+    """Shadow advice: the engine that does not decide in this session also answers (logged only)."""
     rules: bool = True                 # rule engine (data/rules/rule_engine.json)
-    llm: bool = True                   # LLM advice call with the session's LLM (background, no waiting)
-    reference_group: str = Field(default="BUB", pattern=r"^[A-Za-z0-9_-]+$")   # group in paths.reference
+    llm: bool = True                   # LLM call in the background, nobody waits for it
 
 
 class LoopConfig(_Strict):
-    feedback_every_n_repetitions: int = Field(default=1, ge=1)
-    history_k: int = Field(default=3, ge=1, le=50)
     max_repetitions: Optional[int] = Field(default=None, ge=1)
-    analysing_min_display_s: float = Field(default=1.5, ge=0, le=30)
-    notice_display_s: float = Field(default=3.0, ge=0, le=60)
-
-
-class FeedbackConfig(_Strict):
-    difficulty_options: list[str] = Field(default_factory=lambda: ["easy", "medium", "hard"], min_length=2)
+    analysing_min_display_s: float = Field(default=8.0, ge=0, le=30)
+    # a verdict that arrives while the decision is open: wait this long for more, then decide again
+    verdict_settle_ms: int = Field(default=300, ge=0, le=10000)
 
 
 class GamificationConfig(_Strict):
@@ -196,19 +191,15 @@ class GazeConfig(_Strict):
     mock_server: MockServerConfig
 
 
-class GeminiConfig(_Strict):
-    model: str
-    api_key_env: str = "GEMINI_API_KEY"
-    temperature: float = Field(default=0.2, ge=0, le=2)
-    timeout_s: int = Field(default=60, gt=0, le=600)
-
-
 class OllamaConfig(_Strict):
     host: str = "127.0.0.1"
     port: int = Field(default=11434, ge=1, le=65535)
-    model: str = "qwen2.5:7b"
-    temperature: float = Field(default=0.2, ge=0, le=2)
-    timeout_s: int = Field(default=120, gt=0, le=1200)
+    model: str = "qwen3.5:9b"
+    temperature: float = Field(default=0, ge=0, le=2)
+    timeout_s: int = Field(default=40, gt=0, le=1200)          # one decision call
+    load_timeout_s: int = Field(default=180, gt=0, le=1200)    # test call before the session (loads the model)
+    keep_alive: str = "60m"                                    # keep the model loaded between repetitions
+    num_predict: int = Field(default=600, ge=64, le=8192)      # longest answer in tokens (stops endless answers)
     # thinking models (e.g. qwen3.5): false = answer directly (faster, cleaner JSON); null = not sent
     think: Optional[bool] = None
     # context window in tokens; null = model default (qwen3.5 default 64k overflows an 8 GB GPU)
@@ -216,10 +207,9 @@ class OllamaConfig(_Strict):
 
 
 class LLMConfig(_Strict):
-    gemini: GeminiConfig
     ollama: OllamaConfig = Field(default_factory=OllamaConfig)
-    generation_max_retries: int = Field(default=1, ge=0, le=5)
-    max_text_chars: int = Field(default=220, ge=40, le=2000)
+    advice_max_retries: int = Field(default=1, ge=0, le=5)     # after a failed / refused answer
+    decision_timeout_s: int = Field(default=60, gt=0, le=600)  # the participant never waits longer than this
 
 
 class CameraConfig(_Strict):
@@ -234,10 +224,10 @@ class CameraConfig(_Strict):
 class VerificationConfig(_Strict):
     """Automatic step check: photo vs. reference image by a vision model (or pixel similarity: mock)."""
     threshold: float = Field(default=0.8, ge=0, le=1)       # below this confidence -> observer review
-    gemini_model: str = "gemini-2.5-flash"
-    ollama_model: str = "qwen2.5vl:7b"
+    ollama_model: str = "qwen3.5:9b"
     max_image_px: int = Field(default=1024, ge=256, le=4096)  # longest side sent to the model
     timeout_s: int = Field(default=60, gt=0, le=600)
+    decision_wait_s: int = Field(default=10, ge=0, le=120)  # before a decision: wait for open checks
     drain_timeout_s: int = Field(default=30, ge=0, le=600)  # at session end: wait for open checks
     mock_similarity: float = Field(default=0.92, ge=0, le=1)  # mock: similarity needed for "correct"
 
@@ -259,12 +249,11 @@ class PathsConfig(_Strict):
     ladders: Path = Path("data/ladders")     # pre-made levels per base set (decider rules / llm)
     media: Path
     media_catalog: Path
-    rules: Path
     locale: Path
     surveys: Path
     prompts: Path = Path("data/prompts")
     rule_engine: Path = Path("data/rules/rule_engine.json")
-    reference: Path = Path("data/reference/prior_study.json")   # learning curve of the earlier study
+    reference: Path = Path("data/reference/prior_study.json")   # output of tools/prior_study.py summarize (not read by the app)
     sessions: Path
     logs: Path
     exports: Path = Path("exports")      # app-level downloads (AOI layout, ...)
@@ -285,7 +274,6 @@ class AppConfig(_Strict):
     intake: IntakeConfig = Field(default_factory=IntakeConfig)
     advice: AdviceConfig = Field(default_factory=AdviceConfig)
     loop: LoopConfig
-    feedback: FeedbackConfig = Field(default_factory=FeedbackConfig)
     gamification: GamificationConfig = Field(default_factory=GamificationConfig)
     post_survey: PostSurveyConfig = Field(default_factory=PostSurveyConfig)
     ui: UIConfig = Field(default_factory=UIConfig)

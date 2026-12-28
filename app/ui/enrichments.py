@@ -1,9 +1,8 @@
 """Workspace -> Enrichments: edits the content the app and the LLMs work with.
 
     Instruction sets  base sets: steps (type, part, positions, text, MTM time, media, reference)
-    Media library     import images / videos, role and a description the LLM receives
+    Media library     import images / videos, role and a description
     Reference images  per step the correct board photo for the camera check (file or camera)
-    LLM rules         the analysis rules (on/off, category, text)
 
 Everything is stored as JSON through ContentRepository: validated with the same pydantic models
 the app uses, written atomically, and picked up by the next session without a restart.
@@ -19,7 +18,7 @@ from pydantic import ValidationError
 from PySide6.QtCore import QRegularExpression, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QIcon, QPixmap, QRegularExpressionValidator
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
+    QAbstractItemView, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSplitter, QTableWidget,
     QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
@@ -27,7 +26,7 @@ from PySide6.QtWidgets import (
 from app.core.files import UnsafePathError, safe_name
 from app.core.repository import ContentRepository, SetEntry
 from app.i18n import items, t
-from app.models import InstructionSet, Media, MediaCatalog, MediaItem, Rule, RuleSet, Step
+from app.models import InstructionSet, Media, MediaCatalog, MediaItem, Step
 from app.models.instruction import MAX_STEP_TEXT
 from app.camera.source import CameraSource
 from app.ui.icons import icon, set_button_icon
@@ -447,95 +446,6 @@ class MediaEditor(QWidget):
         QMessageBox.information(self, t("author.save"), t("author.saved"))
 
 
-# --- rules ----------------------------------------------------------------------------------------
-
-class RulesEditor(QWidget):
-    def __init__(self, repo: ContentRepository) -> None:
-        super().__init__()
-        self.repo = repo
-        self.ruleset = RuleSet()
-        cols = items("author.rule_columns") or ["On", "Category", "Rule"]
-        self.table = _table(["ID"] + cols)
-        self.table.setColumnWidth(0, 70)
-        self.table.setColumnWidth(1, 50)
-        self.table.setColumnWidth(2, 140)
-        self.table.setWordWrap(True)
-        self.draft = QCheckBox(t("author.rules_draft"))
-        self.btn_add = _btn(t("author.add_rule"), "plus")
-        self.btn_rm = _btn(t("author.remove_rule"), "trash", "danger")
-        self.btn_save = _btn(t("author.save"), "save", "ok")
-        self.btn_add.clicked.connect(self._add)
-        self.btn_rm.clicked.connect(self._remove)
-        self.btn_save.clicked.connect(self._save)
-        buttons = QHBoxLayout()
-        buttons.addWidget(self.btn_add)
-        buttons.addWidget(self.btn_rm)
-        buttons.addStretch(1)
-        buttons.addWidget(self.draft)
-        buttons.addWidget(self.btn_save)
-        lay = QVBoxLayout(self)
-        lay.addWidget(self.table, 1)
-        lay.addLayout(buttons)
-        self.reload()
-
-    def reload(self) -> None:
-        self.ruleset = self.repo.rules()
-        self.draft.setChecked(self.ruleset.draft)
-        self.table.setRowCount(0)
-        for rule in self.ruleset.rules:
-            self._append(rule.id, rule.enabled, rule.category, rule.text)
-        self.table.resizeRowsToContents()
-
-    def _append(self, rid: str, enabled: bool, category: str, text: str) -> None:
-        r = self.table.rowCount()
-        self.table.insertRow(r)
-        self.table.setItem(r, 0, QTableWidgetItem(rid))
-        on = QTableWidgetItem()
-        on.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-        on.setCheckState(Qt.CheckState.Checked if enabled else Qt.CheckState.Unchecked)
-        self.table.setItem(r, 1, on)
-        self.table.setItem(r, 2, QTableWidgetItem(category))
-        self.table.setItem(r, 3, QTableWidgetItem(text))
-
-    def _add(self) -> None:
-        ids = {_cell(self.table, r, 0) for r in range(self.table.rowCount())}
-        n = self.table.rowCount() + 1
-        while f"R{n:02d}" in ids:
-            n += 1
-        self._append(f"R{n:02d}", True, "General", "")
-        self.table.selectRow(self.table.rowCount() - 1)
-
-    def _remove(self) -> None:
-        r = self.table.currentRow()
-        if r >= 0 and _confirm(self, _cell(self.table, r, 0)):
-            self.table.removeRow(r)
-
-    def _save(self) -> None:
-        rules, errors = [], []
-        for r in range(self.table.rowCount()):
-            on = self.table.item(r, 1)
-            try:
-                rules.append(Rule(id=_cell(self.table, r, 0), enabled=bool(on and on.checkState() == Qt.CheckState.Checked),
-                                  category=_cell(self.table, r, 2)[:40] or "General", text=_cell(self.table, r, 3)))
-            except ValidationError as exc:
-                errors += [f"row {r + 1}: {e}" for e in _errors(exc)]
-        try:
-            ruleset = RuleSet(version=self.ruleset.version, draft=self.draft.isChecked(), note=self.ruleset.note,
-                              rules=rules)
-        except ValidationError as exc:
-            errors += _errors(exc)
-        if errors:
-            _show_errors(self, errors)
-            return
-        try:
-            self.repo.save_rules(ruleset)
-        except OSError as exc:
-            _show_errors(self, [str(exc)])
-            return
-        self.ruleset = ruleset
-        QMessageBox.information(self, t("author.save"), t("author.saved"))
-
-
 # --- reference images (camera check) ------------------------------------------------------------
 
 class ReferenceEditor(QWidget):
@@ -772,7 +682,7 @@ class ReferenceEditor(QWidget):
 
 
 class EnrichmentsPage(QTabWidget):
-    """Workspace -> Enrichments: instruction sets, media library, reference images, LLM rules."""
+    """Workspace -> Enrichments: instruction sets, media library, reference images."""
 
     def __init__(self, repo: ContentRepository, camera_provider: Callable[[], Optional[CameraSource]],
                  parent: QWidget | None = None) -> None:
@@ -781,11 +691,9 @@ class EnrichmentsPage(QTabWidget):
         self.sets = SetEditor(repo)
         self.media = MediaEditor(repo)
         self.references = ReferenceEditor(repo, camera_provider)
-        self.rules = RulesEditor(repo)
         self.addTab(self.sets, icon("steps", C["zinc_300"]), t("author.tabs.sets"))
         self.addTab(self.media, icon("media", C["zinc_300"]), t("author.tabs.media"))
         self.addTab(self.references, icon("camera", C["zinc_300"]), t("workspace.tab_references"))
-        self.addTab(self.rules, icon("rules", C["zinc_300"]), t("author.tabs.rules"))
         self.currentChanged.connect(self._tab_changed)
 
     def _tab_changed(self, idx: int) -> None:

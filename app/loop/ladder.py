@@ -7,7 +7,7 @@ groups therefore see exactly the same instructions, and only the timing of the c
 Source of the levels:
     pre-made   data/ladders/<base set id>.json (made from the supervisor's files, tools/supervisor_import.py):
                level 0 = the base set, level 1 = pick + place in one step, level 2 = one step per layer
-    fallback   built from the base set in code, without any LLM (for sets without a ladder file):
+    fallback   built from the base set in code (for sets without a ladder file):
                level 1 = each pick combined with its place, level 2 = identical parts in a row combined
 
 Every level must nest in the level below it: each step stands for one or more whole steps of the
@@ -22,10 +22,11 @@ from typing import Iterable, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.files import read_json
-from app.models import InstructionSet, ParticipantRequest, Step
+from app.i18n import t
+from app.models import InstructionSet, Step
+from app.models.instruction import MAX_STEP_TEXT
 
-DECIDERS: tuple[str, ...] = ("participant", "rules", "llm")
-AUTO_DECIDERS: tuple[str, ...] = ("rules", "llm")
+DECIDERS: tuple[str, ...] = ("rules", "llm")      # the study groups
 MAX_LEVEL = 2          # InstructionSettings.merge_level is 0..2
 
 
@@ -78,34 +79,51 @@ def load_premade(base: InstructionSet, ladders_dir: Path) -> Optional[list[Instr
     return levels
 
 
-def build_ladder(base: InstructionSet, templates, max_chars: int,
-                 descriptions: Optional[dict[str, str]] = None) -> list[InstructionSet]:
-    """Fallback: base set plus its compact versions, built in code (deterministic, no model)."""
-    from app.llm.mock_client import MockLLMClient     # code-only generator (no model, no network)
-    from app.loop.controller import generation_job    # imported here: controller imports this module
+def _pairs(base: InstructionSet) -> list[list[Step]]:
+    """The base set as [pick, place] pairs (checked by base_structure_errors)."""
+    return [list(base.steps[i:i + 2]) for i in range(0, base.n_steps - 1, 2)]
 
+
+def _combined(index: int, pairs: list[list[Step]]) -> Step:
+    """One step for one or more pick + place pairs of the same part; text and media come from them."""
+    pick, places = pairs[0][0], [place for _, place in pairs]
+    steps = [s for pair in pairs for s in pair]
+    lower = [s.text[:1].lower() + s.text[1:] for s in (pick, places[0])]
+    text = (t("ladder.pair", pick=pick.text.rstrip("."), place=lower[1]) if len(pairs) == 1 else
+            t("ladder.repeat", n=len(pairs), pick=lower[0].rstrip("."),
+              places=" / ".join(p.text.rstrip(".") for p in places)))
+    media = [m for kind in ("image", "video") for m in places[0].media_of(kind)[:1]]
+    return Step(index=index, type="pick_place" if len(pairs) == 1 else "pick_place_multi", text=text[:MAX_STEP_TEXT],
+                media=media, interaction=pick.interaction,
+                expected_time_s=round(sum(s.expected_time_s for s in steps), 3), part_id=pick.part_id,
+                quantity=len(pairs), position_ids=[p for s in steps for p in s.position_ids],
+                covers=[s.index for s in steps], reference_image=steps[-1].reference_image)
+
+
+def build_ladder(base: InstructionSet) -> list[InstructionSet]:
+    """Fallback: base set plus its compact versions, built in code (deterministic, no model)."""
+    pairs = _pairs(base)
+    runs: list[list[list[Step]]] = []                 # pairs of the same part in a row
+    for pair in pairs:
+        if runs and runs[-1][0][0].part_id == pair[0].part_id:
+            runs[-1].append(pair)
+        else:
+            runs.append([pair])
     levels = [base]
-    request = ParticipantRequest(direction="compress")
-    for merge_level in (1, 2):
-        target = base.settings.model_copy(update={"merge_level": merge_level})
-        res = generation_job(MockLLMClient(), templates, base, target, [], request, len(levels), 0, max_chars,
-                             descriptions or {}, 0)
-        new: Optional[InstructionSet] = res["set"]
-        if new is None:
-            errors = [e for r in res["records"] for e in r.validation.errors]
-            raise ValueError(f"level ladder: merge level {merge_level} could not be built: {errors}")
-        if _grouping(new) != _grouping(levels[-1]):
-            levels.append(new)
+    for groups in ([[p] for p in pairs], runs):
+        if len(groups) == levels[-1].n_steps:         # nothing (more) to combine: same level
+            continue
+        k = len(levels)
+        levels.append(InstructionSet(id=base.id, title=base.title, version_level=k,
+                                     settings=base.settings.model_copy(update={"merge_level": k}),
+                                     steps=[_combined(i, g) for i, g in enumerate(groups)]))
     return levels
 
 
-def make_ladder(base: InstructionSet, templates, max_chars: int, descriptions: Optional[dict[str, str]],
-                ladders_dir: Path) -> tuple[list[InstructionSet], str]:
+def make_ladder(base: InstructionSet, ladders_dir: Path) -> tuple[list[InstructionSet], str]:
     """(levels, "premade" | "built")."""
     premade = load_premade(base, ladders_dir)
-    if premade is not None:
-        return premade, "premade"
-    return build_ladder(base, templates, max_chars, descriptions), "built"
+    return (premade, "premade") if premade is not None else (build_ladder(base), "built")
 
 
 def children(ladder: list[InstructionSet], level: int, step_index: int) -> list[Step]:
@@ -139,8 +157,3 @@ def level_version(ladder: list[InstructionSet], level: int, split: Iterable[int]
     settings = full.settings.model_copy(update={"split_steps": split})
     return InstructionSet.model_validate(dict(id=full.id, title=full.title, version_level=version_level,
                                               settings=settings.model_dump(), steps=steps))
-
-
-def _grouping(iset: InstructionSet) -> list[list[int]]:
-    """Which base steps each step covers (two levels with the same grouping are the same level)."""
-    return [list(s.covered()) for s in iset.steps]

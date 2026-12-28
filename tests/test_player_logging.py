@@ -108,7 +108,7 @@ def test_aoi_rects_scale_with_window(player, cfg):
 
 
 def test_logger_writes_session_folder(tmp_path, iset):
-    meta = SessionMeta(participant_id="P000099", condition="gaze", gaze_source="mouse", llm_client="mock",
+    meta = SessionMeta(participant_id="P000099", decider="rules", gaze_source="mouse", llm_client="mock",
                        instruction_set_file=BASE_SET.name, started_at=datetime(2026, 10, 18, 10, 0, 0).astimezone())
     log = SessionLogger(tmp_path, meta, DEFAULT_CONFIG_PATH)
     log.save_version(iset)
@@ -130,7 +130,7 @@ def test_logger_writes_session_folder(tmp_path, iset):
 
 
 def test_logger_rejects_unsafe_participant_id(tmp_path):
-    meta = SessionMeta(participant_id="../x", condition="gaze", gaze_source="mouse", llm_client="mock",
+    meta = SessionMeta(participant_id="../x", decider="rules", gaze_source="mouse", llm_client="mock",
                        instruction_set_file="x.json", started_at=datetime.now().astimezone())
     with pytest.raises(ValueError):
         SessionLogger(tmp_path, meta)
@@ -207,7 +207,7 @@ def test_enter_means_both_enter_keys():
 
 def test_reviews_after_the_session_are_still_written(tmp_path):
     from app.models import ObservationRecord
-    meta = SessionMeta(participant_id="P000098", condition="gaze", gaze_source="mouse", llm_client="mock",
+    meta = SessionMeta(participant_id="P000098", decider="rules", gaze_source="mouse", llm_client="mock",
                        instruction_set_file=BASE_SET.name, started_at=datetime(2026, 10, 18, 10, 0, 0).astimezone())
     log = SessionLogger(tmp_path, meta)
     log.close()

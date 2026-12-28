@@ -1,7 +1,4 @@
-"""Screen 3 - Waiting while the LLM works (participant-facing).
-
-Also used while a new version is generated, and for short notices.
-"""
+"""Waiting for the decision after a repetition (participant-facing), the same in both groups."""
 from __future__ import annotations
 
 import math
@@ -12,7 +9,7 @@ from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from app.i18n import t
 from app.ui.icons import pixmap
-from app.ui.style import ACCENT, BLUE_200, BLUE_50, ScaledScreen, icon_tile, label
+from app.ui.style import ACCENT, BLUE_200, BLUE_50, ScaledScreen, label
 
 
 class Spinner(QWidget):
@@ -21,15 +18,13 @@ class Spinner(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._angle = 0.0
-        self.running = True
         self._timer = QTimer(self)
         self._timer.setInterval(30)
         self._timer.timeout.connect(self._tick)
         self.setFixedSize(180, 180)
 
     def showEvent(self, e) -> None:
-        if self.running:
-            self._timer.start()
+        self._timer.start()
         super().showEvent(e)
 
     def hideEvent(self, e) -> None:
@@ -71,36 +66,13 @@ class AnalysingScreen(ScaledScreen):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.spinner = Spinner()
-        self.notice_icon = icon_tile("warning", "amber")
-        self.notice_icon.hide()
-        self.title = label("", "title")
-        self.subtitle = label("", "muted")
+        self.title = label(t("analysing.title"), "title")
+        self.subtitle = label(t("analysing.text"), "muted")
         lay = QVBoxLayout(self)
         lay.addStretch(3)
         lay.addWidget(self.spinner, alignment=Qt.AlignmentFlag.AlignHCenter)
-        lay.addWidget(self.notice_icon, alignment=Qt.AlignmentFlag.AlignHCenter)
         lay.addSpacing(50)
         lay.addWidget(self.title)
         lay.addSpacing(20)
         lay.addWidget(self.subtitle)
         lay.addStretch(4)
-
-    def _set(self, title: str, text: str, spinning: bool) -> None:
-        self.title.setText(title)
-        self.subtitle.setText(text)
-        self.spinner.running = spinning
-        self.spinner.setVisible(spinning)
-        self.notice_icon.setVisible(not spinning)
-
-    def show_analysing(self, condition: str = "gaze", auto: bool = False) -> None:
-        """auto = the decider (rules / llm) checks the progress; no participant answers involved."""
-        if auto:
-            self._set(t("analysing.auto_title"), t("analysing.auto_text_gaze"), True)
-            return
-        self._set(t("analysing.title"), t("analysing.text_gaze"), True)
-
-    def show_generating(self) -> None:
-        self._set(t("analysing.generating_title"), t("analysing.generating_text"), True)
-
-    def show_notice(self, title: str, text: str) -> None:
-        self._set(title, text, False)

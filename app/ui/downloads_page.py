@@ -93,7 +93,7 @@ class DownloadsPage(QWidget):
         app_files = self._group(t("workspace.dl_app_files"), None)
         c = self.cfg
         for path in (c.resolve(c.paths.exports), c.resolve(c.paths.instruction_sets), c.resolve(c.paths.media_catalog),
-                     c.resolve(c.paths.rules), c.resolve(c.paths.prompts), c.resolve(c.paths.surveys),
+                     c.resolve(c.paths.rule_engine), c.resolve(c.paths.prompts), c.resolve(c.paths.surveys),
                      c.resolve(c.paths.logs), c.resolve(Path("config.yaml"))):
             if path.exists():
                 self._add(app_files, path)

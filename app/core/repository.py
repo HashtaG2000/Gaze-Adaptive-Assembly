@@ -1,4 +1,4 @@
-"""Content repository: instruction sets, media catalog, LLM rules and surveys (all JSON files).
+"""Content repository: instruction sets, media catalog and surveys (all JSON files).
 
 Reads go through mtime-validated caches, so repeated access is free and edits made in
 Workspace -> Enrichments are picked up immediately. Writes are validated first and then written atomically.
@@ -17,7 +17,7 @@ from pydantic import ValidationError
 
 from app.config import AppConfig
 from app.core.files import FileCache, UnsafePathError, read_json, safe_join, safe_name, write_json_atomic
-from app.models import InstructionSet, MediaCatalog, RuleSet, Survey, base_structure_errors
+from app.models import InstructionSet, MediaCatalog, Survey, base_structure_errors
 
 log = logging.getLogger(__name__)
 SET_FILE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}\.json$")
@@ -46,11 +46,9 @@ class ContentRepository:
         self.sets_dir = cfg.resolve(cfg.paths.instruction_sets)
         self.media_dir = cfg.resolve(cfg.paths.media)
         self.catalog_path = cfg.resolve(cfg.paths.media_catalog)
-        self.rules_path = cfg.resolve(cfg.paths.rules)
         self.surveys_dir = cfg.resolve(cfg.paths.surveys)
         self._sets: FileCache[SetEntry] = FileCache(self._parse_set, max_entries=256)
         self._catalog: FileCache[MediaCatalog] = FileCache(lambda p: MediaCatalog.model_validate(read_json(p)), 4)
-        self._rules: FileCache[RuleSet] = FileCache(lambda p: RuleSet.model_validate(read_json(p)), 4)
         self._surveys: FileCache[Survey] = FileCache(lambda p: Survey.model_validate(read_json(p)), 16)
 
     # --- instruction sets -------------------------------------------------------------
@@ -175,7 +173,7 @@ class ContentRepository:
             return None
         return p if p.is_file() else None
 
-    # --- catalog / rules / surveys ----------------------------------------------------------
+    # --- catalog / surveys ------------------------------------------------------------------
     def catalog(self) -> MediaCatalog:
         try:
             return self._catalog.get(self.catalog_path)
@@ -186,17 +184,6 @@ class ContentRepository:
     def save_catalog(self, catalog: MediaCatalog) -> None:
         write_json_atomic(self.catalog_path, catalog.model_dump(mode="json"))
         self._catalog.invalidate(self.catalog_path)
-
-    def rules(self) -> RuleSet:
-        try:
-            return self._rules.get(self.rules_path)
-        except (OSError, ValueError, ValidationError) as exc:
-            log.warning("rules unreadable (%s) - no rules used", exc)
-            return RuleSet(rules=[])
-
-    def save_rules(self, rules: RuleSet) -> None:
-        write_json_atomic(self.rules_path, rules.model_dump(mode="json"))
-        self._rules.invalidate(self.rules_path)
 
     def survey(self, survey_id: str) -> Optional[Survey]:
         try:

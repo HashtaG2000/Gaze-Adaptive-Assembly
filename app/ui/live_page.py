@@ -1,13 +1,12 @@
 """Workspace -> Live: everything the experimenter needs while a participant works.
 
     session            pre-flight settings + hardware telemetry + Start session (collapses while a
-                       session runs), the live tracker status and End session
+                       session runs), the live tracker status, last decision, problems and End session
     live verification  one container for one job - is the participant doing the step right?
                          mirror        schematic of the participant screen: AOIs, step, live POR
                          camera check  reference image | board photo, verdict + confidence,
                                        Correct / Error to confirm or correct it, review queue
                          observer      live Correct / Error per step (Ctrl+1 / Ctrl+2), streak
-    feedback           the participant's latest layout answers
 
 The eye tracker is calibrated in Gazepoint Control before the session; there is no check here.
 """
@@ -17,18 +16,18 @@ from typing import Optional
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QGridLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QVBoxLayout, QWidget,
+    QCheckBox, QHBoxLayout, QListWidget, QListWidgetItem, QVBoxLayout, QWidget,
 )
 
 from app.config import AppConfig
 from app.i18n import section, t
 from app.loop.controller import SessionController, State
-from app.models import StepEvent, VerificationRecord
+from app.models import DecisionRecord, StepEvent, VerificationRecord
 from app.ui.icons import Chip, icon
 from app.ui.mirror import StimulusMirror
 from app.ui.session_tabs import describe_check, verdict_colour
 from app.ui.style import C
-from app.ui.workspace_widgets import ImagePair, btn, card, plain, section_label, value_tile
+from app.ui.workspace_widgets import ImagePair, btn, card, plain, section_label
 
 
 def _panel() -> QWidget:
@@ -58,11 +57,7 @@ class LivePage(QWidget):
         lay.addWidget(self._build_session())
         row = QHBoxLayout()
         row.setSpacing(10)
-        row.addWidget(self._build_verification(), 4)
-        side = QVBoxLayout()
-        side.addWidget(self._build_feedback())
-        side.addStretch(1)
-        row.addLayout(side, 1)
+        row.addWidget(self._build_verification())
         lay.addLayout(row, 1)
 
     # --- containers ------------------------------------------------------------------------------
@@ -84,6 +79,12 @@ class LivePage(QWidget):
         bar.addWidget(self.status, 1)
         bar.addWidget(self.end_btn)
         sl.addLayout(bar)
+        self.decision_label = plain("", "muted")
+        self.problem_label = plain("", "")
+        self.problem_label.setStyleSheet(f"color: {C['rose_400']};")
+        self.problem_label.hide()
+        sl.addWidget(self.decision_label)
+        sl.addWidget(self.problem_label)
         return w
 
     def _build_verification(self) -> QWidget:
@@ -160,6 +161,8 @@ class LivePage(QWidget):
         self.btn_error = btn(t("cockpit.error") + "  (Ctrl+2)", "close", "danger")
         self.btn_correct.clicked.connect(lambda: self.observe("correct"))
         self.btn_error.clicked.connect(lambda: self.observe("error"))
+        self.btn_correct.setEnabled(False)
+        self.btn_error.setEnabled(False)
         w = _panel()
         ol = QHBoxLayout(w)
         ol.setContentsMargins(10, 8, 10, 8)
@@ -175,21 +178,6 @@ class LivePage(QWidget):
         ol.addWidget(self.btn_error)
         return w
 
-    def _build_feedback(self) -> QWidget:
-        w = card()
-        fl = QVBoxLayout(w)
-        fl.setContentsMargins(14, 10, 14, 12)
-        fl.addWidget(section_label(t("cockpit.feedback_cache")))
-        grid = QGridLayout()
-        grid.setSpacing(8)
-        self.fb_values: dict[str, QLabel] = {}
-        for i, key in enumerate(("fb_difficulty", "fb_compact", "fb_removed", "fb_shown", "fb_status")):
-            tile, val = value_tile(t(f"cockpit.{key}"))
-            self.fb_values[key] = val
-            grid.addWidget(tile, i, 0)
-        fl.addLayout(grid)
-        return w
-
     # --- session ----------------------------------------------------------------------------
     def attach(self, c: SessionController) -> list:
         """Returns the (signal, slot) pairs the Workspace connects / disconnects."""
@@ -201,17 +189,20 @@ class LivePage(QWidget):
         self.queue.clear()
         self.pair.show_pair(None, None)
         self.check_info.setText(t("workspace.camera_idle"))
-        self.on_feedback({})
+        self.decision_label.setText("")
+        self.on_problem(c.problem)
         self.on_streak(c.streak)
         c.window.set_overlay_visible(self.overlay_check.isChecked())
         conns = [
-            (c.observation_added, self.on_observation), (c.feedback_updated, self.on_feedback),
+            (c.observation_added, self.on_observation), (c.decision_added, self.on_decision),
+            (c.problem_changed, self.on_problem),
             (c.streak_changed, self.on_streak), (c.window.page_changed, self.on_page),
             (c.player.step_event, self.on_step), (c.verification_added, self.on_verification),
             (c.verification_updated, self.on_verification),
         ]
         if c.source is not None:
             conns.append((c.source.sample, self.mirror.on_sample))
+        self.update_mirror_state()
         return conns
 
     def on_page(self, page: str) -> None:
@@ -235,8 +226,11 @@ class LivePage(QWidget):
             text = iset.steps[c.player.current].text
         hidden = set(iset.settings.hidden_elements) if iset else set()
         self.mirror.set_state(section("cockpit.page_names").get(page, page), active, hidden, text)
-        self.obs_label.setText(t("cockpit.observer_check", run=c.run_label, step=c.player.current + 1)
-                               if active else t("cockpit.observer_idle"))
+        step = c.observable_step
+        for b in (self.btn_correct, self.btn_error):      # at once: a quick verdict must not get lost
+            b.setEnabled(step is not None)
+        self.obs_label.setText(t("cockpit.observer_idle") if step is None else
+                               t("cockpit.observer_check", run=c.run_label, step=step + 1))
 
     def on_observation(self, rec) -> None:
         if rec.source == "observer":
@@ -250,18 +244,14 @@ class LivePage(QWidget):
     def on_streak(self, n: int) -> None:
         self.streak_label.setText(t("cockpit.streak_value", n=n))
 
-    def on_feedback(self, fb: dict) -> None:
-        if not fb:
-            for lab in self.fb_values.values():
-                lab.setText("–")
-            return
-        direction = fb.get("direction")
-        compact = {"compress": t("cockpit.yes"), "keep": t("cockpit.no")}.get(direction, str(direction or "–"))
-        self.fb_values["fb_difficulty"].setText(str(fb.get("difficulty") or "–"))
-        self.fb_values["fb_compact"].setText(compact)
-        self.fb_values["fb_removed"].setText(", ".join(fb.get("hide") or []) or "–")
-        self.fb_values["fb_shown"].setText(", ".join(fb.get("show") or []) or "–")
-        self.fb_values["fb_status"].setText(str(fb.get("status") or "–"))
+    def on_decision(self, d: DecisionRecord) -> None:
+        det = d.detail or {}
+        self.decision_label.setText(t("cockpit.last_decision", run=d.run, decider=det.get("decider"),
+                                      action=det.get("action") or "–", reason=det.get("reason") or "–"))
+
+    def on_problem(self, text: str) -> None:
+        self.problem_label.setText(text)
+        self.problem_label.setVisible(bool(text))
 
     # --- camera check -------------------------------------------------------------------------
     def on_verification(self, rec: VerificationRecord) -> None:
@@ -325,9 +315,6 @@ class LivePage(QWidget):
         """Periodic update (button states, tracker, POR, camera status)."""
         c = self.ctl
         live = c is not None and c.state != State.ENDED
-        in_run = live and c.state == State.PLAYING and c.player.is_active
-        self.btn_correct.setEnabled(bool(in_run))
-        self.btn_error.setEnabled(bool(in_run))
         self.end_btn.setEnabled(bool(live))
         self.end_btn.setVisible(bool(live))
         self.tracker_chip.setVisible(c is not None)

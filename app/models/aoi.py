@@ -12,7 +12,7 @@ ELEMENT_AOIS: tuple[str, ...] = (
 PSEUDO_AOIS: tuple[str, ...] = ("off_screen", "other", "invalid")
 ALL_AOIS: tuple[str, ...] = ELEMENT_AOIS + PSEUDO_AOIS
 
-# Elements the participant can remove / show again.
+# Elements that can be hidden (the app itself only hides "gamification", a pre-flight setting).
 # "gamification" = the guide avatar (inside the text AOI) and the repetition / streak / points / level
 # chips (the gamification AOI, left blank when gamification is off, so AOIs stay comparable).
 HideableElement = Literal["text", "image", "video", "gamification"]

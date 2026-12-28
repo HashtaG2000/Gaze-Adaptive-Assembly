@@ -4,8 +4,9 @@
 
 app:
   name: "Gaze-Adaptive Assembly Study"
-  version: "2.0.0"
+  version: "2.4.0"
   locale: "en" # data/locale/<locale>.json holds every user-visible text
+  gc_interval_ms: 1000 # memory clean-up runs in the GUI thread only (app/core/gui_gc.py)
 
 screen:
   width: 1920
@@ -65,22 +66,16 @@ intake:
       }
 
 # Shadow advice after every repetition: a rule engine (data/rules/rule_engine.json) and the LLM
-# each say whether they would adapt now (advice.jsonl). Logged only; the participant's flow is
-# unchanged. Used to compare rule-based vs. LLM-based adaptation on the same data.
+# each answer (advice.jsonl). The decider chosen in the pre-flight is applied, the other one is only
+# logged. Used to compare rule-based vs. LLM-based adaptation on the same data.
 advice:
   rules: true
   llm: true # one extra background LLM call per repetition (session's LLM)
-  reference_group: "BUB" # group of the earlier study used as reference curve (buttons)
 
 loop:
-  feedback_every_n_repetitions: 1 # layout feedback (P3/P4) after every N-th repetition
-  history_k: 3 # number of most recent run summaries sent to the LLM
   max_repetitions: null # null = until the researcher ends the session
-  analysing_min_display_s: 1.5
-  notice_display_s: 3.0
-
-feedback:
-  difficulty_options: ["easy", "medium", "hard"] # labels in data/locale
+  analysing_min_display_s: 8 # same waiting time in both groups: the LLM (median 6 s) is rarely slower
+  verdict_settle_ms: 300 # a late verdict restarts the decision after this pause
 
 gamification:
   streak_mode: observer # observer: steps verified "correct" in a row | repetitions: runs without "Back"
@@ -142,21 +137,19 @@ gaze:
     rate_hz: 60
 
 llm:
-  gemini:
-    model: "gemini-2.5-flash" # model used in the study
-    api_key_env: "GEMINI_API_KEY" # the key is read from this environment variable only
-    temperature: 0 # 0 = same input, same answer (reproducible decisions)
-    timeout_s: 60
   ollama: # local LLM, no key needed
     host: "127.0.0.1"
     port: 11434
     model: "qwen3.5:9b"
     temperature: 0 # 0 = same input, same answer (reproducible decisions); also used by the step checker
-    timeout_s: 300
+    timeout_s: 40 # one decision call
+    load_timeout_s: 180 # test call before the session (loads the model)
+    keep_alive: "60m" # keep the model loaded between repetitions
+    num_predict: 600 # longest answer in tokens (stops endless answers)
     think: false # thinking models (qwen3.5): set false for direct JSON answers
     num_ctx: 16384 # context window; Ollama's default (up to 64k) overflows an 8 GB GPU, and a too small one silently cuts the prompt
-  generation_max_retries: 1
-  max_text_chars: 220 # longest instruction text the LLM may write
+  advice_max_retries: 1 # ask once more after a failed or refused answer
+  decision_timeout_s: 60 # the participant never waits longer than this; then the level is kept
 
 limits:
   max_media_mb: 200 # largest file Enrichments imports
@@ -180,10 +173,10 @@ camera:
 
 verification:
   threshold: 0.8 # verdicts below 80 % confidence go to the observer for review
-  gemini_model: "gemini-2.5-flash"
   ollama_model: "qwen3.5:9b" # tested 12/12 on the tower reference images; alternatives: qwen2.5vl:7b, gemma3:12b
   max_image_px: 1024 # images are downscaled to this before sending
   timeout_s: 60
+  decision_wait_s: 10 # before a decision, wait this long for checks still running
   drain_timeout_s: 30 # at session end, wait this long for checks still running
   mock_similarity: 0.92 # mock checker: pixel similarity needed for "correct"
 
@@ -192,12 +185,11 @@ paths:
   ladders: "data/ladders" # pre-made levels per base set (<set id>.json, tools/supervisor_import.py)
   media: "data/media"
   media_catalog: "data/media/catalog.json"
-  rules: "data/rules/analysis_rules.json"
   locale: "data/locale"
   surveys: "data/surveys"
   prompts: "data/prompts" # LLM prompt templates ($placeholders)
   rule_engine: "data/rules/rule_engine.json" # thresholds of the rule-based shadow advice
-  reference: "data/reference/prior_study.json" # learning curve of the earlier study (tools/prior_study.py)
+  reference: "data/reference/prior_study.json" # output of tools/prior_study.py summarize (not read by the app)
   sessions: "sessions"
   logs: "logs"
   exports: "exports" # app-level downloads (AOI layout, ...)

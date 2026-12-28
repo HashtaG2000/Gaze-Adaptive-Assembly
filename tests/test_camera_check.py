@@ -16,7 +16,7 @@ from app.pipeline.export import export_session
 from app.pipeline.verdicts import VerdictBook
 from app.vision.clients import MockVision, OllamaVision, block_similarity
 from app.vision.verify import load_jpeg, validate_verification
-from tests.test_full_loop import BASE, ScriptedLLM, assess, make_cfg, play, session, wait_until  # noqa: F401
+from tests.test_full_loop import BASE, ScriptedLLM, make_cfg, play, session, wait_until  # noqa: F401
 
 REF_DIR = Path(__file__).resolve().parent.parent / "data/media/references/duplo_tower"
 

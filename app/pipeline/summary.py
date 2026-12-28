@@ -1,7 +1,7 @@
-"""RunSummary construction, run history, and the view of a run for the LLM."""
+"""RunSummary construction, and run history."""
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Optional
 
 from app.models import (
     GazeSample, InstructionSet, RunSummary, RunTotals, StepEvent,
@@ -43,13 +43,6 @@ def apply_verdicts(summary: RunSummary, verdicts: list[tuple[int, str]]) -> RunS
     return summary.model_copy(update={"steps": steps, "totals": totals})
 
 
-def summary_for_condition(summary: RunSummary, condition: str) -> dict[str, Any]:
-    """Plain dict as sent to the LLM (condition is always "gaze")."""
-    if condition != "gaze":
-        raise ValueError(f"unknown condition {condition!r}")
-    return summary.model_dump(mode="json")
-
-
 class SummaryHistory:
     """All RunSummaries of a session, in run order (index by run number is O(1))."""
 
@@ -72,9 +65,6 @@ class SummaryHistory:
 
     def all(self) -> list[RunSummary]:
         return list(self._runs)
-
-    def last(self, k: int) -> list[RunSummary]:
-        return self._runs[-k:] if k > 0 else []
 
     def get(self, run: int) -> Optional[RunSummary]:
         return self._by_run.get(run)
