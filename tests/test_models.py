@@ -5,7 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.config import PROJECT_ROOT, load_config
-from app.models import AnalysisResult, InstructionSet, InstructionSettings, Step
+from app.models import InstructionSet, InstructionSettings, Step
 
 BASE_SET = PROJECT_ROOT / "tests/fixtures/duplo_tower_base.json"
 
@@ -52,15 +52,3 @@ def test_settings_cannot_hide_everything():
         InstructionSettings(hidden_elements=["text", "image", "video"])
     with pytest.raises(ValidationError):
         InstructionSettings(hidden_elements=["progress"])
-
-
-def test_analysis_result_strict():
-    ok = {
-        "progress_assessment": "stabil", "plateau": True, "target_merge_level": 1,
-        "participant_message": "Hallo", "researcher_reasoning": "r",
-    }
-    AnalysisResult.model_validate(ok)
-    with pytest.raises(ValidationError):
-        AnalysisResult.model_validate({**ok, "extra_field": 1})
-    with pytest.raises(ValidationError):
-        AnalysisResult.model_validate({**ok, "target_merge_level": 5})

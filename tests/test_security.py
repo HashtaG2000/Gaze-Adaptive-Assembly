@@ -12,7 +12,7 @@ from app.core.files import (
     write_json_atomic,
 )
 from app.core.repository import ContentRepository
-from app.models import InstructionSet, Media, MediaCatalog, RuleSet, Survey
+from app.models import InstructionSet, Media, MediaCatalog, Survey
 from app.pipeline.archive import delete_session, list_sessions, load_session
 
 BASE_PATH = PROJECT_ROOT / "tests/fixtures/duplo_tower_base.json"
@@ -29,7 +29,7 @@ def repo(tmp_path):
     shutil.rmtree(sets)
     sets.mkdir()
     shutil.copy(BASE_PATH, sets / BASE_PATH.name)
-    for name in ("instruction_sets", "media", "media_catalog", "rules", "surveys"):
+    for name in ("instruction_sets", "media", "media_catalog", "surveys"):
         rel = getattr(cfg.paths, name).relative_to("data")
         setattr(cfg.paths, name, data / rel)
     return ContentRepository(cfg)
@@ -155,19 +155,12 @@ def test_tampered_instruction_files_are_reported_not_loaded(repo):
     assert all(p.name != "evil.json" for p, _ in repo.usable_sets())
 
 
-def test_catalog_and_rules_round_trip(repo):
+def test_catalog_round_trip(repo):
     cat = repo.catalog()
     assert cat.items
     item = cat.items[0].model_copy(update={"description": "New <b>desc</b>\x07"})
     repo.save_catalog(MediaCatalog(items=[item, *cat.items[1:]]))
     assert repo.catalog().items[0].description == "New <b>desc</b>"         # control chars stripped
-    rules = repo.rules()
-    repo.save_rules(rules.model_copy(update={"rules": rules.rules[:2]}))
-    assert len(repo.rules().rules) == 2
-    (repo.rules_path).write_text("{broken")
-    assert repo.rules().rules == []                                          # unreadable -> no rules, no crash
-    with pytest.raises(ValueError):
-        RuleSet.model_validate({"rules": [{"id": "R1", "text": "a"}, {"id": "R1", "text": "b"}]})
 
 
 def test_enrichments_set_editor_builds_and_validates(qapp, repo):
@@ -202,7 +195,7 @@ def test_archive_tolerates_broken_sessions(tmp_path):
         "participant_id": "OLDREP1", "condition": "gaze", "gaze_source": "mouse", "llm_client": "mock",
         "instruction_set_file": "x.json", "started_at": "2025-01-01T10:00:00+01:00"}))
     (ok / "decisions.jsonl").write_text('{"t": 1, "wall_time": "2025-01-01T10:00:00+01:00", "repetition": 1, '
-                                        '"decision": "continue", "from_version": 0}\nGARBAGE\n')
+                                        '"decision": "auto_keep", "from_version": 0}\nGARBAGE\n')
     sessions = list_sessions(tmp_path)
     assert {s.status for s in sessions} == {"broken", "incomplete"}
     assert sessions[0].participant_id == "BROKEN1"                       # newest first

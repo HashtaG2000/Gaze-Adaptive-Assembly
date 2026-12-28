@@ -3,9 +3,8 @@
     intake         P0  participant ID, questionnaire, item to build
     player         P2  instruction player (one page per step)
     saved          P3  "Repetition N completed!"
-    assess         P4  layout assessment (difficulty, compaction, elements)
-    analysing          waiting while the LLM works
-    change_notice      the requested change is applied: what changed, then Continue
+    analysing          waiting for the decision (rule engine or LLM)
+    change_notice      the instructions have changed: what is new, then Continue
     survey             post-session questionnaire
     complete           thank you
 
@@ -25,7 +24,6 @@ from app.config import AppConfig
 from app.i18n import t
 from app.models import InstructionSet
 from app.ui.analysing_screen import AnalysingScreen
-from app.ui.assessment_screen import AssessmentScreen
 from app.ui.change_notice_screen import ChangeNoticeScreen
 from app.ui.icons import logo
 from app.ui.intake_screen import IntakeScreen
@@ -94,13 +92,12 @@ class ParticipantWindow(QStackedWidget):
         self.intake = IntakeScreen(cfg, sets, id_exists)
         self.player = PlayerScreen(cfg, media_root or cfg.resolve(cfg.paths.media))
         self.saved = SavedScreen()
-        self.assess = AssessmentScreen()
         self.analysing = AnalysingScreen()
         self.change_notice = ChangeNoticeScreen()
         self.survey = SurveyScreen()
         self.complete = CompleteScreen()
         self.pages: dict[str, QWidget] = {
-            "intake": self.intake, "player": self.player, "saved": self.saved, "assess": self.assess,
+            "intake": self.intake, "player": self.player, "saved": self.saved,
             "analysing": self.analysing, "change_notice": self.change_notice, "survey": self.survey,
             "complete": self.complete,
         }

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from app.i18n import t
-from app.models import HIDEABLE_ELEMENTS, InstructionSettings
+from app.models import InstructionSettings
 
 
 def describe_change(current: InstructionSettings, target: InstructionSettings) -> list[str]:
@@ -17,7 +17,4 @@ def describe_change(current: InstructionSettings, target: InstructionSettings) -
             items.append(t("changes.split"))
         elif current.split_steps and not target.split_steps:
             items.append(t("changes.unsplit"))
-    cur, new = set(current.hidden_elements), set(target.hidden_elements)
-    items += [t(f"changes.hide.{el}") for el in HIDEABLE_ELEMENTS if el in new - cur]
-    items += [t(f"changes.show.{el}") for el in HIDEABLE_ELEMENTS if el in cur - new]
     return items

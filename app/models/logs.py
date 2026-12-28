@@ -17,7 +17,7 @@ class LLMCallRecord(_Record):
     """llm_calls.jsonl"""
     t: float
     wall_time: datetime
-    call: Literal["analysis", "generation", "advice"]
+    call: Literal["advice"]
     client: str
     attempt: int = 1
     prompt: str
@@ -31,15 +31,13 @@ class LLMCallRecord(_Record):
 class DecisionRecord(_Record):
     """decisions.jsonl
 
-    continue = feedback without layout change; request = participant asked for changes;
-    applied = the requested change is active from the next repetition on;
-    auto_change / auto_keep = decider "rules" or "llm" moved one level up / kept the level
-    (detail: decider, action, valid, reason)
+    auto_change = the decider changed the instructions (active from the next repetition on);
+    auto_keep = no change, also after an invalid or missing decision (detail: decider, action, valid, reason)
     """
     t: float
     wall_time: datetime
     run: int
-    decision: Literal["continue", "request", "applied", "auto_change", "auto_keep"]
+    decision: Literal["auto_change", "auto_keep"]
     from_version: int
     to_version: Optional[int] = None
     detail: Optional[dict[str, Any]] = None
@@ -79,11 +77,9 @@ class SessionMeta(_Record):
     """session.json, written once at session start."""
     participant_id: str
     condition: Literal["gaze"] = "gaze"         # the only condition (time_only was removed)
-    # who changes the instructions: the participant's requests (feedback screens), or automatically
-    # the rule engine / the LLM moving one pre-defined level up (rule-based vs. LLM-based study)
-    decider: Literal["participant", "rules", "llm"] = "participant"
+    decider: Literal["rules", "llm"]            # study group: who changes the instructions
     gaze_source: Literal["gazepoint", "mouse", "mock"]
-    llm_client: Literal["gemini", "ollama", "mock"]
+    llm_client: Literal["ollama", "mock"]
     instruction_set_file: str
     questionnaire: dict[str, Any] = Field(default_factory=dict)
     gamification_at_start: bool = True

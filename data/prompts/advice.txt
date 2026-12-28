@@ -1,61 +1,62 @@
 You decide how the step-by-step assembly instructions of a research prototype (Duplo bricks) should
 change. A participant repeats the same assembly several times. After repetition $repetition decide
-what happens NOW. Depending on the study group, your decision is applied to the participant's
-instructions or only recorded; decide the same way in both cases.
+what happens NOW. Usually nothing changes: a change is only useful at the right moment.
+
+# The levels
+Level 0 is the MOST DETAILED version (most steps, one small action each). Every higher level is MORE
+COMPACT (fewer, bigger steps); ladder_max_level is the most compact one. level_n_steps = steps per level.
 
 # The actions (only the allowed ones can be chosen)
-- "none": keep the current instructions.
+- "none": keep the current instructions and look again after the next repetition.
 - "merge": more compact. On a normal level: the next level up (fewer, bigger steps). In a repaired
   version (split_steps not empty): back to the full current level (the detailed steps are combined again).
-- "repair": only the steps listed in repair_candidates are shown one level more detailed (for example
-  picking up and placing separately again); all other steps stay as they are. The app computes the
-  candidates from the steps where errors happened in the last repetitions. Offered only after errors
-  in several repetitions in a row.
+- "repair": only the steps listed in repair_candidates are shown one level more detailed; all other
+  steps stay as they are. Offered only after errors in several repetitions in a row.
 - "down": the whole level one step more detailed (down_target_n_steps steps). Offered only after
   repeated errors.
-- hide_text / hide_image / hide_video: remove that element from the screen (not used on the level ladder).
 
-# How to decide (guidance, use your judgement)
-Errors come first. An error is a step marked "error" by the observer or the camera check. The
-feature error_situation (computed by the app) says where the participant stands:
-- "first_errors_on_this_version": errors in the last repetition, the first time on this version.
-  Give one more chance: "none". A single repetition with errors is normal.
-- "errors_repeated": errors in error_runs_needed_for_repair repetitions in a row on this version
-  (also at different steps): "repair", so only the steps that went wrong get more detail. If
-  repair_candidates would cover most of the steps, "down" is the better choice.
-- "errors_in_repaired_version": errors again although some steps were already shown in detail:
-  "down"; the participant needs the more detailed level as a whole.
+# The facts (computed by the app; copy them, do not calculate them yourself)
+- time_check: the last repetition compared with the one before on the same version.
+  "improving" = clearly faster, the participant is STILL LEARNING. "stable" = about the same time.
+  "slower" = clearly slower. "not_available" = first repetition on this version, nothing to compare.
+- gaze_check: the share of time spent looking at text + image + video (instruction_share_pct), compared
+  in the same way. It falls while people learn. "changing" = still learning, or searching again.
+  "settled" = no longer changing. "not_available" = no usable gaze: decide with times and errors only.
+- errors_last_run: steps done wrong in the last repetition. error_situation says what the errors mean.
+- mtm_ratio: time compared with a trained worker. Far above 1 = the task is still hard for this person.
+- "invalid" gaze = eyes not found, often because the participant looks down at the bricks.
+
+# How to decide (guidance, weigh the evidence yourself)
+With errors (error_situation):
+- "first_errors_on_this_version": normal. Give one more chance: "none".
+- "errors_repeated": "repair", so only the steps that went wrong get more detail. If repair_candidates
+  would cover most of the steps, "down" is the better choice.
+- "errors_in_repaired_version": more detail for single steps was not enough: "down".
 - "errors_on_most_detailed_level": nothing more detailed exists: "none".
-- "no_errors_last_run": decide by the guidance below.
-Without errors:
-- Repaired version and clean_runs_on_current_version >= clean_runs_needed_to_undo_repair: "merge"
-  (back to the full level).
-- Adapt upwards ("merge") when the participant has learned the current version: times have levelled
-  off (the features mark runs within the tolerance as time_stable), no recent errors, few back presses.
-- Too early is worse than too late: during the first repetitions everyone explores the layout. The
-  further above the MTM reference (mtm_ratio), the longer to wait.
-- Condition gaze only: falling dwell on an element and more looking away (at the bricks) mean the
-  instructions are needed less; fewer transitions per step mean less searching.
+Without errors ("no_errors_last_run"):
+- The question is: has the participant LEARNED this version? No errors alone is not a sign of that.
+- Reasons to wait ("none"): time still improving, time slower than before, gaze changing, many back
+  presses, or only one weak sign of learning.
+- Reasons to move up ("merge"): time has levelled off, gaze has settled, few back presses, and the
+  history shows the same picture over more than one repetition.
+- If the signs point in different directions, compare them over the whole history and say which one
+  counts more for this participant and why. Moving up too early causes errors; waiting too long bores.
+- Repaired version: "merge" when clean_runs_on_current_version has reached
+  clean_runs_needed_to_undo_repair, otherwise "none".
 
 # Input
-Condition: $condition
 Allowed actions now: $allowed
-Reference learning curve: $reference_doc
-```json
-$reference
-```
-Features of this participant (computed by the app; history oldest first; step numbers start at 1;
-recent_runs_steps lists per repetition the steps with errors, the steps with Back presses and the
-time of every step):
+Features of this participant (history oldest first; step numbers start at 1; recent_runs_steps lists
+the steps with errors, the steps with Back presses and the time of every step):
 ```json
 $features
 ```
 
 # Output
-Return ONLY one JSON object matching this schema (no markdown, no extra fields):
+Return ONLY one JSON object matching this schema, with the fields in this order (no markdown):
 ```json
 $schema
 ```
-- adapt_now: true exactly when action is not "none". action: one of the allowed actions.
-- confidence: 0.0-1.0. reason: one or two sentences (English) naming the evidence you used, with the
-  exact numbers from the features (do not count repetitions yourself).
+- time_check, gaze_check, errors_last_run: copied exactly from the top level of the features.
+- reason: one or two sentences (English): what speaks for a change, what speaks against it.
+- action: one of the allowed actions; it must follow from the reason. confidence: 0.0-1.0.

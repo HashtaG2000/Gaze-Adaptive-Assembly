@@ -5,7 +5,6 @@ detailed (repair); errors again in that repaired version -> the whole level one 
 error-free repetitions in the repaired version -> back to the full level. The steps are whatever
 steps the participant got wrong (the scenario tests draw them at random), never fixed numbers.
 """
-import json
 import random
 from pathlib import Path
 
@@ -23,7 +22,7 @@ from app.pipeline.archive import load_session, participant_exists
 from app.pipeline.study_export import export_study
 from app.ui.participant_window import ParticipantWindow
 from app.ui.setup_screen import SetupChoice
-from tests.test_full_loop import ScriptedSource, finish_survey, make_cfg, notice, wait_until
+from tests.test_full_loop import ScriptedLLM, ScriptedSource, finish_survey, make_cfg, notice, wait_until
 
 ROOT = Path(__file__).resolve().parent.parent
 FIX = Path(__file__).resolve().parent / "fixtures"
@@ -104,7 +103,7 @@ def _features(history, current, level):
                        version_level=s.version_level, merge_level=s.settings.merge_level,
                        expected_s=s.totals.total_expected_s, errors=s.totals.total_observer_errors)
               for s in history]
-    f = build_features(points, "gaze", FeatureConfig())
+    f = build_features(points, FeatureConfig())
     f.update(ladder_features(history, current, level, LADDER, RepairConfig()))
     return f
 
@@ -137,11 +136,35 @@ def test_rules_undo_a_repair_after_two_clean_repetitions():
     assert decide(_features(hist, repaired, 1), RuleConfig()).action == "merge"     # back to full level 1
 
 
+def test_after_a_down_both_deciders_wait_for_four_clean_repetitions():
+    lv0, lv1 = LADDER[0], LADDER[1]
+    hist = [_summary(1, lv0), _summary(2, lv1, [4]), _summary(3, lv0)]
+    for rep in range(4, 7):
+        f = _features(hist, lv0, 0)
+        assert f["clean_runs_since_down"] == rep - 3 and allowed_actions(f, RuleConfig()) == ["none"]
+        assert "after a level down" in decide(f, RuleConfig()).reason
+        hist.append(_summary(rep, lv0))
+    f = _features(hist, lv0, 0)
+    assert "clean_runs_since_down" not in f                             # the wait is over
+    assert allowed_actions(f, RuleConfig()) == ["none", "merge"] and decide(f, RuleConfig()).action == "merge"
+    hist.append(_summary(7, lv0, [2]))                                  # an error starts the count again
+    hist.append(_summary(8, lv0))
+    assert _features(hist, lv0, 0)["clean_runs_since_down"] == 1
+    up = _features([_summary(1, lv0), _summary(2, lv1)], lv1, 1)       # reached by moving up: no extra wait
+    assert "clean_runs_since_down" not in up
+
+
+def test_undo_numbers_are_only_given_in_a_repaired_version():
+    lv1, repaired = LADDER[1], level_version(LADDER, 1, [4], version_level=3)
+    assert not any(k.startswith("clean_runs") for k in _features([_summary(1, lv1)], lv1, 1))
+    assert _features([_summary(1, repaired)], repaired, 1)["clean_runs_on_current_version"] == 1
+
+
 def test_errors_at_level_0_never_repair():
     hist = [_summary(1, LADDER[0], [3]), _summary(2, LADDER[0], [7]), _summary(3, LADDER[0], [9])]
     f = _features(hist, LADDER[0], 0)
     assert f["repair_candidates"] == [] and decide(f, RuleConfig()).action == "none"
-    assert allowed_actions(f) == ["none"]
+    assert allowed_actions(f, RuleConfig()) == ["none"]
 
 
 def test_errors_on_an_earlier_level_do_not_count():
@@ -173,7 +196,10 @@ def task_session(qapp, tmp_path, monkeypatch):
     def make(decider="rules", llm=None, first_merge=True):
         cfg = make_cfg(tmp_path)
         cfg.paths.ladders = FIX / "ladders"
-        if decider == "rules" and first_merge:      # repetition 1 moves up at once; the rest is the real rule engine
+        # repetition 1 moves up at once (rules: scripted, LLM: safety limit lowered), then everything is real
+        monkeypatch.setattr("app.loop.controller.load_rule_config",
+                            lambda _p: RuleConfig(min_runs_before_up=1 if decider == "llm" else 2))
+        if decider == "rules" and first_merge:
             from app.advice import llm_advice
             real, calls = llm_advice.decide, []
 
@@ -261,31 +287,17 @@ def test_session_repair_undone_after_clean_repetitions(task_session):
     assert "combined again" in " ".join(lbl.text() for lbl in win.change_notice.findChildren(type(win.change_notice.message)))
 
 
-class RepairLLM:
-    """LLM decider: merge first, then the scripted actions; records the prompts' payloads."""
-    name = "scripted-repair"
-
-    def __init__(self, actions):
-        self.actions = ["merge"] + list(actions)
-        self.payloads = []
-
-    def complete_json(self, call, prompt, schema, payload):
-        self.payloads.append((schema, payload))
-        a = self.actions.pop(0) if self.actions else "none"
-        return json.dumps({"adapt_now": a != "none", "action": a, "confidence": 0.9, "reason": f"scripted {a}"})
-
-
 def test_llm_decider_repair_uses_the_computed_steps(task_session):
-    llm = RepairLLM(["none", "repair"])
+    llm = ScriptedLLM(["merge", "none", "repair"])
     ctl, win, src = task_session("llm", llm=llm)
     play_errors(ctl, win, src)
     notice(ctl, win)
     play_errors(ctl, win, src, [1])                              # first errors: repair is not offered yet
     wait_until(lambda: ctl.state == State.PLAYING)
-    assert llm.payloads[-1][0]["properties"]["action"]["enum"] == ["none"]
+    assert llm.calls[-1][1]["properties"]["action"]["enum"] == ["none"]
     play_errors(ctl, win, src, [9])                              # errors again -> the LLM repairs
     notice(ctl, win)
-    schema, payload = llm.payloads[-1]
+    _, schema, payload = llm.calls[-1]
     assert schema["properties"]["action"]["enum"] == ["none", "repair", "down"]
     assert payload["features"]["error_situation"] == "errors_repeated"
     assert payload["features"]["repair_candidates"] == [2, 10]
@@ -295,7 +307,7 @@ def test_llm_decider_repair_uses_the_computed_steps(task_session):
 
 @pytest.mark.parametrize("errors", [(), (4,)])
 def test_llm_repair_before_repeated_errors_is_invalid_and_keeps_the_level(task_session, errors):
-    llm = RepairLLM(["repair"])
+    llm = ScriptedLLM(["merge", "repair", "repair"])
     ctl, win, src = task_session("llm", llm=llm)
     play_errors(ctl, win, src)
     notice(ctl, win)

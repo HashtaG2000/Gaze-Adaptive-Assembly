@@ -6,10 +6,8 @@ import json
 import pandas as pd
 import pytest
 
-from app.advice.rules import allowed_actions
-from app.config import load_config
+from app.advice.rules import RuleConfig, allowed_actions
 from app.llm.mock_client import MockLLMClient
-from app.llm.prompts import PromptTemplates
 from app.loop.controller import SessionController, State
 from app.loop.ladder import build_ladder
 from app.models.advice import AdviceResult
@@ -17,26 +15,12 @@ from app.pipeline.archive import load_session, participant_exists
 from app.pipeline.study_export import export_study
 from app.ui.participant_window import ParticipantWindow
 from app.ui.setup_screen import SetupChoice
-from tests.test_full_loop import BASE, BASE_PATH, ScriptedSource, finish_survey, make_cfg, notice, play, wait_until
+from tests.test_full_loop import (
+    BASE, BASE_PATH, ScriptedLLM, ScriptedSource, finish_survey, make_cfg, notice, play, wait_until,
+)
 
 ADAPT = AdviceResult(adapt_now=True, action="merge", confidence=1.0, reason="scripted: adapt")
 KEEP = AdviceResult(adapt_now=False, action="none", confidence=1.0, reason="scripted: keep")
-
-
-class AdviceLLM:
-    """advice: next scripted answer ('merge' | 'none' | 'invalid'); records every call."""
-    name = "scripted-advice"
-
-    def __init__(self, answers=()):
-        self.answers = list(answers)
-        self.calls = []
-
-    def complete_json(self, call, prompt, schema, payload):
-        self.calls.append((call, schema, payload))
-        a = self.answers.pop(0) if self.answers else "none"
-        if a == "invalid":
-            return "not json"
-        return json.dumps({"adapt_now": a == "merge", "action": a, "confidence": 0.8, "reason": f"scripted {a}"})
 
 
 @pytest.fixture
@@ -74,29 +58,25 @@ def finish_run(ctl, win, src):
 
 
 def test_ladder_is_built_in_code_and_identical_for_every_session():
-    cfg = load_config()
-    tpl = PromptTemplates(cfg.resolve(cfg.paths.prompts))
-    a = build_ladder(BASE, tpl, cfg.llm.max_text_chars)
-    b = build_ladder(BASE, tpl, cfg.llm.max_text_chars)
+    a, b = build_ladder(BASE), build_ladder(BASE)
     assert [v.n_steps for v in a] == [8, 4, 3]                   # pick/place, pick+place, identical parts
     assert [v.settings.merge_level for v in a] == [0, 1, 2]
     assert [[s.text for s in v.steps] for v in a] == [[s.text for s in v.steps] for v in b]
 
 
-def test_ladder_actions():
-    # never hide_* on the ladder; level 0 cannot go down; repair / down only after repeated errors
-    assert allowed_actions({"merge_level": 0, "ladder_max_level": 2, "visible_content": ["text", "video"]}) == \
-        ["none", "merge"]
-    assert allowed_actions({"merge_level": 2, "ladder_max_level": 2}) == ["none"]
-    first = {"level": 1, "ladder_max_level": 2, "repair_candidates": [3], "error_situation": "first_errors_on_this_version"}
-    assert allowed_actions(first) == ["none"]               # the first error repetition is a free chance
-    assert allowed_actions({**first, "error_situation": "errors_repeated"}) == ["none", "repair", "down"]
-    assert allowed_actions({"level": 1, "ladder_max_level": 2, "split_steps": [3], "repair_candidates": [],
-                            "error_situation": "errors_in_repaired_version"}) == ["none", "down"]
-    assert allowed_actions({"level": 1, "ladder_max_level": 2, "split_steps": [3],
-                            "error_situation": "no_errors_last_run"}) == ["none", "merge"]   # undo the repair
-    assert allowed_actions({"level": 0, "ladder_max_level": 2, "error_situation": "errors_on_most_detailed_level"}) \
-        == ["none"]                                         # never more compact right after errors
+def test_allowed_actions_are_the_safety_limit_for_both_deciders():
+    def allowed(**over):
+        f = {"level": 1, "ladder_max_level": 2, "split_steps": [], "repair_candidates": [],
+             "error_situation": "no_errors_last_run", "runs_on_current_version": 2, **over}
+        return allowed_actions(f, RuleConfig())
+    assert allowed(level=0) == allowed() == ["none", "merge"]
+    assert allowed(runs_on_current_version=1) == ["none"]           # nothing to compare yet
+    assert allowed(level=2) == ["none"]                             # top of the ladder
+    assert allowed(repair_candidates=[3], error_situation="first_errors_on_this_version") == ["none"]
+    assert allowed(repair_candidates=[3], error_situation="errors_repeated") == ["none", "repair", "down"]
+    assert allowed(split_steps=[3], error_situation="errors_in_repaired_version") == ["none", "down"]
+    assert allowed(split_steps=[3], level=2) == ["none", "merge"]     # undo the repair
+    assert allowed(level=0, error_situation="errors_on_most_detailed_level") == ["none"]
 
 
 def test_rules_decider_changes_level_automatically(auto_session, monkeypatch):
@@ -112,25 +92,24 @@ def test_rules_decider_changes_level_automatically(auto_session, monkeypatch):
     change = ctl.decisions[-1]
     assert change.detail["decider"] == "rules" and change.detail["reason"] == "scripted: adapt"
     assert (change.from_version, change.to_version) == (0, 1)
-    assert not any(c.call in ("analysis", "generation") for c in ctl.llm_calls)   # no LLM writes text
     events = [json.loads(line) for line in (ctl.logger.dir / "events.jsonl").read_text(encoding="utf-8").splitlines()]
     states = [e["to_state"] for e in events if e.get("kind") == "state"]
-    assert "ANALYSING" in states and "FEEDBACK" not in states      # no feedback screens in this group
+    assert "ANALYSING" in states
 
 
 def test_llm_decider_waits_for_the_llm_and_invalid_answers_keep_the_level(auto_session, tmp_path):
     cfg = make_cfg(tmp_path)
-    llm = AdviceLLM(["invalid", "merge"])
+    llm = ScriptedLLM(["invalid", "invalid", "merge"])
     ctl, win, src = auto_session("llm", llm=llm, cfg=cfg)
     finish_run(ctl, win, src)                                    # invalid LLM answer -> keep
     wait_until(lambda: ctl.state == State.PLAYING)
     assert ctl.decisions[-1].decision == "auto_keep" and ctl.decisions[-1].detail["valid"] is False
+    assert len(ctl.llm_calls) == 2 and "no usable LLM answer" in ctl.problem      # asked twice, researcher told
     finish_run(ctl, win, src)                                    # LLM: merge -> next level
     notice(ctl, win)
-    assert ctl.level_index == 1 and ctl.decisions[-1].detail["decider"] == "llm"
-    call, schema, payload = llm.calls[-1]
-    assert call == "advice" and payload["allowed_actions"] == ["none", "merge"]
-    assert schema["properties"]["action"]["enum"] == ["none", "merge"]   # model cannot choose hide_*
+    assert ctl.level_index == 1 and ctl.decisions[-1].detail["decider"] == "llm" and ctl.problem == ""
+    _, schema, payload = llm.calls[-1]
+    assert payload["allowed_actions"] == schema["properties"]["action"]["enum"] == ["none", "merge"]
     engines = {(a.run, a.engine) for a in ctl.advice}
     assert {(1, "rules"), (1, "llm"), (2, "rules"), (2, "llm")} <= engines   # rule engine still in shadow
 
@@ -164,22 +143,15 @@ def test_session_records_the_group_and_export_splits_by_it(auto_session, monkeyp
     assert row["source"] == "decider_rules" and row["action"] == "merge"
 
 
-def test_participant_mode_is_unchanged(auto_session):
-    ctl, win, src = auto_session("participant")
-    play(ctl, win, src)
-    win.saved.btn.click()
-    assert ctl.state == State.FEEDBACK and ctl.ladder == []
-
-
-class SlowLLM(AdviceLLM):
-    def complete_json(self, call, prompt, schema, payload):
+class SlowLLM(ScriptedLLM):
+    def complete_json(self, prompt, schema, payload):
         import time
         time.sleep(0.8)
-        return super().complete_json(call, prompt, schema, payload)
+        return super().complete_json(prompt, schema, payload)
 
 
 def test_closing_the_app_during_an_llm_call_keeps_its_answer(auto_session, tmp_path):
-    ctl, win, src = auto_session("llm", llm=SlowLLM(["merge"]), cfg=make_cfg(tmp_path))
+    ctl, win, src = auto_session("llm", llm=SlowLLM(), cfg=make_cfg(tmp_path))
     finish_run(ctl, win, src)                                    # LLM call now running in the background
     assert ctl.state == State.ANALYSING and ctl._advice_pending == 1
     ctl.shutdown(5000)                                           # what closing the app does
@@ -192,7 +164,7 @@ def test_late_shadow_llm_answer_is_still_logged_after_the_session(auto_session, 
     cfg = make_cfg(tmp_path)
     cfg.advice.llm = True                                        # shadow LLM next to the rule decider
     cfg.verification.drain_timeout_s = 0                         # close the log at once
-    ctl, win, src = auto_session("rules", llm=SlowLLM(["merge"]), cfg=cfg, rules=[KEEP], monkeypatch=monkeypatch)
+    ctl, win, src = auto_session("rules", llm=SlowLLM(), cfg=cfg, rules=[KEEP], monkeypatch=monkeypatch)
     finish_run(ctl, win, src)
     wait_until(lambda: ctl.state == State.PLAYING)               # rules decided; LLM still running
     ctl.end_session()

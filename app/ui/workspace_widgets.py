@@ -6,7 +6,7 @@ from typing import Optional
 
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QMessageBox, QPushButton, QWidget
 
 from app.core.files import LRUCache
 from app.i18n import t
@@ -50,21 +50,6 @@ def plain(text: str = "", name: str = "", wrap: bool = True) -> QLabel:
     if name:
         lab.setObjectName(name)
     return lab
-
-
-def value_tile(caption: str) -> tuple[QWidget, QLabel]:
-    w = QWidget()
-    w.setObjectName("tile")
-    w.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-    v = QVBoxLayout(w)
-    v.setContentsMargins(10, 6, 10, 6)
-    v.setSpacing(1)
-    c = QLabel(caption.upper())
-    c.setObjectName("tile_caption")
-    val = plain("–", "tile_value")
-    v.addWidget(c)
-    v.addWidget(val)
-    return w, val
 
 
 def load_pixmap(path: Optional[Path]) -> Optional[QPixmap]:

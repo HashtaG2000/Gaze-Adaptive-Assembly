@@ -4,7 +4,7 @@
     Sidebar  Live | Recordings | Enrichments | Visualizations | Downloads
 
     Live            session (pre-flight + Start, tracker, End session), live verification (mirror,
-                    camera check, observer), participant feedback
+                    camera check, observer), last decision and problems
     Recordings      every stored session with details -> open in Visualizations, export, delete
     Enrichments     instruction sets, media library, reference images, LLM rules
     Visualizations  all analysis for the live session or a recording

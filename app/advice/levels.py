@@ -10,14 +10,13 @@ only choose the action; the same errors always give the same repaired version in
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.advice.features import trailing
 from app.loop.ladder import split_candidates
 from app.models import InstructionSet, RunSummary
-
-RECENT_RUNS = 3      # per-step table of the last repetitions in the features
 
 
 class RepairConfig(BaseModel):
@@ -27,19 +26,25 @@ class RepairConfig(BaseModel):
     error_runs_needed: int = Field(default=2, ge=1)       # repetitions in a row with errors before a repair
     window_runs: int = Field(default=2, ge=1)             # errors of the last N repetitions decide which steps
     clean_runs_to_remerge: int = Field(default=2, ge=1)   # error-free repetitions before a repair is undone
+    clean_runs_after_down: int = Field(default=4, ge=1)   # error-free repetitions in a row before going up again
+    recent_runs_shown: int = Field(default=3, ge=1)       # per-step table of the last repetitions in the features
 
 
 def error_base_steps(summary: RunSummary) -> set[int]:
     return {b for m in summary.steps if m.observer_errors for b in (m.covers or [m.step_index])}
 
 
-def _trailing(flags: list[bool]) -> int:
-    n = 0
-    for f in reversed(flags):
-        if not f:
+def _clean_runs_since_down(history: list[RunSummary], level: int, max_errors: int) -> Optional[int]:
+    """Error-free repetitions in a row on this level, or None if the level was not reached by a "down"."""
+    on_level = 0
+    for s in reversed(history):
+        if s.settings.merge_level != level:
             break
-        n += 1
-    return n
+        on_level += 1
+    before = history[:len(history) - on_level]
+    if not on_level or not before or before[-1].settings.merge_level < level:
+        return None
+    return trailing([s.totals.total_observer_errors <= max_errors for s in history[-on_level:]])
 
 
 def ladder_features(history: list[RunSummary], current: InstructionSet, level: int,
@@ -56,7 +61,7 @@ def ladder_features(history: list[RunSummary], current: InstructionSet, level: i
     for s in on_current[-rcfg.window_runs:]:
         err_base |= error_base_steps(s)
     candidates = split_candidates(ladder, level, err_base) if not split else []
-    error_runs = _trailing(had_errors)
+    error_runs = trailing(had_errors)
     if not had_errors or not had_errors[-1]:
         situation = "no_errors_last_run"
     elif split:
@@ -68,7 +73,7 @@ def ladder_features(history: list[RunSummary], current: InstructionSet, level: i
     else:
         situation = "first_errors_on_this_version"
     recent = []
-    for s in history[-RECENT_RUNS:]:
+    for s in history[-rcfg.recent_runs_shown:]:
         recent.append({
             "repetition": s.repetition, "version_level": s.version_level, "level": s.settings.merge_level,
             "split_steps": [i + 1 for i in s.settings.split_steps], "n_steps": len(s.steps),
@@ -76,17 +81,24 @@ def ladder_features(history: list[RunSummary], current: InstructionSet, level: i
             "back_steps": [m.step_index + 1 for m in s.steps if m.back_presses],
             "step_time_s": [round(m.duration_s, 1) for m in s.steps],
         })
+    # only in a repaired version: without a repair the LLM took these numbers as the rule for moving up
+    undo = {"clean_runs_on_current_version": trailing([not e for e in had_errors]),
+            "clean_runs_needed_to_undo_repair": rcfg.clean_runs_to_remerge} if split else {}
+    since_down = None if split else _clean_runs_since_down(history, level, max_errors)
+    # only while the wait lasts: afterwards the LLM took a reached number as a reason to move up
+    waiting = since_down is not None and since_down < rcfg.clean_runs_after_down
+    after_down = {"clean_runs_since_down": since_down,
+                  "clean_runs_needed_after_down": rcfg.clean_runs_after_down} if waiting else {}
     return {
+        **undo,
+        **after_down,
         "level": level,
-        "merge_level": level,
         "ladder_max_level": len(ladder) - 1,
         "level_n_steps": [v.n_steps for v in ladder],
         "split_steps": [i + 1 for i in split],
         "error_situation": situation,
         "error_runs_on_current_version": error_runs,
-        "clean_runs_on_current_version": _trailing([not e for e in had_errors]),
         "error_runs_needed_for_repair": rcfg.error_runs_needed,
-        "clean_runs_needed_to_undo_repair": rcfg.clean_runs_to_remerge,
         "repair_candidates": [i + 1 for i in candidates],
         "down_target_n_steps": ladder[level - 1].n_steps if level > 0 else None,
         "recent_runs_steps": recent,

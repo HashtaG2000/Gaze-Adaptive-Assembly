@@ -30,12 +30,6 @@ class StepMetrics(BaseModel):
     n_valid_samples: int = Field(default=0, ge=0)
 
 
-# StepMetrics gaze fields (used by the export and the tests).
-GAZE_METRIC_FIELDS: tuple[str, ...] = (
-    "dwell_pct", "first_aoi", "transitions", "revisit_count", "n_valid_samples",
-)
-
-
 class RunTotals(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

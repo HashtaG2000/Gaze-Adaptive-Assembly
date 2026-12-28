@@ -5,90 +5,99 @@ import openpyxl
 import pandas as pd
 import pytest
 
-from app.advice.features import FeatureConfig, RunPoint, build_features
-from app.advice.llm_advice import validate_advice
-from app.advice.rules import RuleConfig, allowed_actions, decide, needed_stable_runs
+from app.advice.features import FeatureConfig, RunPoint, build_features, run_point_from_summary
+from app.advice.llm_advice import build_advice_prompt, validate_advice
+from app.advice.rules import RuleConfig, decide, load_rule_config, needed_stable_runs
+from app.config import load_config
+from app.llm.prompts import PromptTemplates
 from app.loop.controller import State
 from app.pipeline.archive import load_session
 from app.pipeline.study_export import SHEETS, export_study
-from tests.test_full_loop import ScriptedLLM, assess, finish_survey, make_cfg, notice, play, session  # noqa: F401
+from tests.test_full_loop import (  # noqa: F401
+    ScriptedLLM, finish_survey, llm_answer, make_cfg, next_run, play, session, wait_until,
+)
 
 
-def pts(times, shares=None, levels=None, hidden=None, errors=None, expected=None):
-    out = []
-    for i, t in enumerate(times):
-        out.append(RunPoint(repetition=i + 1, total_s=t, n_steps=8,
-                            version_level=(levels or [0] * len(times))[i],
-                            merge_level=(levels or [0] * len(times))[i],
-                            hidden=(hidden or [[]] * len(times))[i],
-                            errors=(errors or [0] * len(times))[i],
-                            expected_s=expected,
-                            shares=(shares[i] if shares else None)))
-    return out
+LADDER = {"level": 0, "ladder_max_level": 2, "split_steps": [], "repair_candidates": [], "recent_runs_steps": [],
+          "error_runs_on_current_version": 0}
 
 
-def sh(text=10.0, image=40.0, video=20.0, away=25.0, buttons=5.0):
-    return {"text": text, "image": image, "video": video, "away": away, "buttons": buttons}
+def pts(times, shares=None, levels=None, errors=None, expected=None):
+    n = len(times)
+    return [RunPoint(repetition=i + 1, total_s=s, n_steps=8, version_level=(levels or [0] * n)[i],
+                     merge_level=(levels or [0] * n)[i], errors=(errors or [0] * n)[i], expected_s=expected,
+                     shares=(shares[i] if shares else None)) for i, s in enumerate(times)]
 
 
-FC = FeatureConfig()
+def sh(text=10.0, image=40.0, video=20.0, away=25.0, buttons=5.0, invalid=0.0):
+    return {"text": text, "image": image, "video": video, "away": away, "buttons": buttons, "invalid": invalid}
+
+
+def feats(points, **ladder):
+    f = {**build_features(points, FeatureConfig()), **LADDER, "level": points[-1].merge_level}
+    bad = points[-1].errors > 0
+    f["error_situation"] = "errors_on_most_detailed_level" if bad else "no_errors_last_run"
+    f["recent_runs_steps"] = [{"error_steps": [1] if bad else []}]
+    f["error_runs_on_current_version"] = int(bad)
+    return {**f, **ladder}
+
+
+TIMES = [300, 180, 150, 145, 143]                            # stable at repetition 5
+CFG = RuleConfig()
 
 
 # --- features -------------------------------------------------------------------------------------
 
-def test_features_label_stability_and_low_shares():
-    f = build_features(pts([300, 180, 150, 145, 140], [sh(video=25), sh(video=15), sh(video=9), sh(video=8), sh(video=7)]),
-                       "gaze", FC)
-    assert [h["time_stable"] for h in f["history"]] == [False, False, False, True, True]
-    assert f["time_stable_runs"] == 2 and f["low_share_runs"] == {"text": 0, "image": 0, "video": 3}
-    assert f["history"][1]["change_vs_previous_pct"] == -40.0 and f["history"][4]["rel_to_first_run"] == 0.467
+def test_time_is_labelled_and_only_compared_within_one_version():
+    f = build_features(pts([300, 180, 178, 220, 90, 88], levels=[0, 0, 0, 0, 1, 1]), FeatureConfig())
+    assert [h["time_check"] for h in f["history"]] == [
+        "not_available", "improving", "stable", "slower", "not_available", "stable"]
+    assert f["time_check"] == "stable" and f["time_stable_runs"] == 1 and f["runs_on_current_version"] == 2
+    assert f["history"][1]["change_vs_previous_pct"] == -40.0 and f["history"][1]["rel_to_first_run"] == 0.6
 
 
-def test_gaze_is_the_only_condition():
-    with pytest.raises(ValueError):
-        build_features(pts([300, 180, 170]), "time_only", FC)   # time_only was removed
+def test_gaze_is_not_compared_across_versions_or_with_a_lost_tracker():
+    shares = [sh(image=50.0), sh(image=20.0), sh(image=20.0, invalid=95.0), sh(image=20.0)]
+    f = build_features(pts([100, 60, 60, 60], shares, levels=[0, 1, 1, 1]), FeatureConfig())
+    assert [h["gaze_check"] for h in f["history"]] == ["not_available"] * 4
+    assert "share_pct" not in f["history"][2] and "share_pct" in f["history"][3]
 
 
-def test_version_change_resets_stability():
-    f = build_features(pts([200, 150, 148, 90, 88], levels=[0, 0, 0, 1, 1]), "gaze", FC)
-    assert f["history"][3]["time_stable"] is False          # big jump after the merge is not instability
-    assert f["runs_on_current_version"] == 2 and f["time_stable_runs"] == 1
+def test_zero_second_runs_do_not_crash():
+    f = build_features(pts([0, 0, 0]), FeatureConfig())
+    assert f["time_check"] == "not_available" and f["history"][2]["rel_to_first_run"] is None
 
 
 # --- rules ----------------------------------------------------------------------------------------
 
-def test_rules_order_too_early_errors_hide_merge():
-    cfg = RuleConfig()
-    early = build_features(pts([300, 180]), "gaze", FC)
-    assert decide(early, cfg).action == "none" and "too early" in decide(early, cfg).reason
-    errs = build_features(pts([300, 180, 150, 148, 147], errors=[0, 0, 0, 0, 1]), "gaze", FC)
-    assert "error" in decide(errs, cfg).reason
-    low_video = build_features(pts([300, 200, 150], [sh(video=20), sh(video=8), sh(video=6)]), "gaze", FC)
-    assert decide(low_video, cfg).action == "hide_video"
-    stable = build_features(pts([300, 180, 150, 145, 143]), "gaze", FC)
-    res = decide(stable, cfg)
+def test_rules_wait_for_a_stable_time_and_no_errors():
+    assert decide(feats(pts([300, 180])), CFG).action == "none"
+    assert decide(feats(pts(TIMES, errors=[0, 0, 0, 0, 1])), CFG).action == "none"
+    res = decide(feats(pts(TIMES)), CFG)
     assert res.adapt_now and res.action == "merge" and res.confidence == 1.0
+    assert "most compact" in decide(feats(pts(TIMES), level=2), CFG).reason
 
 
-def test_rules_wait_longer_far_above_mtm_and_never_hide_last_content():
-    cfg = RuleConfig()
-    f = build_features(pts([300, 180, 150, 145, 143], expected=60.0), "gaze", FC)   # ratio 2.4: no extra
-    assert needed_stable_runs(f, cfg) == 2 and decide(f, cfg).action == "merge"
-    f = build_features(pts([300, 180, 150, 145, 143], expected=40.0), "gaze", FC)   # ratio 3.6: +1
-    assert needed_stable_runs(f, cfg) == 3 and decide(f, cfg).action == "none"
-    f = build_features(pts([300, 180, 150, 145, 143, 142], expected=16.0), "gaze", FC)   # ratio 8.9: capped
-    assert needed_stable_runs(f, cfg) == 3 and decide(f, cfg).action == "merge"
-    only_video = build_features(pts([300, 200, 150], [sh(video=5)] * 3, hidden=[["text", "image"]] * 3), "gaze", FC)
-    assert allowed_actions(only_video) == ["none", "merge"]
-    assert decide(only_video, cfg).action != "hide_video"
+def test_rules_wait_longer_far_above_mtm():
+    f = feats(pts(TIMES, expected=60.0))                              # ratio 2.4: no extra
+    assert needed_stable_runs(f, CFG) == 2 and decide(f, CFG).action == "merge"
+    f = feats(pts(TIMES, expected=40.0))                              # ratio 3.6: +1
+    assert needed_stable_runs(f, CFG) == 3 and decide(f, CFG).action == "none"
+    f = feats(pts([*TIMES, 142], expected=16.0))                      # ratio 8.9: capped
+    assert needed_stable_runs(f, CFG) == 3 and decide(f, CFG).action == "merge"
 
 
-def test_cooldown_after_a_change():
-    cfg = RuleConfig()                                       # cooldown_runs = 2
-    f = build_features(pts([300, 180, 150, 145, 143, 80], levels=[0, 0, 0, 0, 0, 1]), "gaze", FC)
-    assert "cooldown" in decide(f, cfg).reason               # 1st repetition on the new version
-    f = build_features(pts([300, 180, 150, 145, 143, 80, 79], levels=[0, 0, 0, 0, 0, 1, 1]), "gaze", FC)
-    assert "cooldown" not in decide(f, cfg).reason           # 2nd repetition: cooldown is over
+@pytest.mark.parametrize("image, invalid, action, words", [
+    ([50, 45, 40, 38, 37], 0, "merge", "settled"),            # levelled off
+    ([50, 50, 50, 50, 30], 0, "none", "still changing"),      # still dropping: still learning
+    ([50, 40, 30, 30, 50], 0, "none", "still changing"),      # looks at the instructions again
+    ([50, 50, 50, 50, 30], 90, "merge", "no usable gaze"),    # tracker lost: time + errors decide
+    (None, 0, "merge", "no usable gaze"),                     # no gaze at all
+])
+def test_rules_use_gaze_to_move_up(image, invalid, action, words):
+    shares = image and [sh(image=float(v), invalid=float(invalid)) for v in image]
+    res = decide(feats(pts(TIMES, shares)), CFG)
+    assert res.action == action and words in res.reason
 
 
 def _summary(steps):
@@ -103,59 +112,80 @@ def _summary(steps):
 
 
 def test_no_gaze_samples_means_no_shares_not_zero_percent():
-    from app.advice.features import run_point_from_summary
     zero = {a: 0.0 for a in ("text", "image", "video", "off_screen", "invalid")}   # step without any sample
     p = run_point_from_summary(_summary([(10.0, zero), (10.0, zero)]))
     assert p.shares is None and p.transitions_per_step is None
-    f = build_features([p, p, p], "gaze", FC)
-    assert f["low_share_runs"]["video"] == 0 and decide(f, RuleConfig()).action != "hide_video"
     # a step without samples does not dilute the steps that have them
     seen = {"text": 20.0, "image": 30.0, "video": 40.0, "off_screen": 10.0}
     p = run_point_from_summary(_summary([(10.0, seen), (30.0, zero)]))
     assert p.shares["video"] == 40.0 and p.shares["away"] == 10.0
 
 
-# --- LLM answer validation ------------------------------------------------------------------------
+def test_rule_file_matches_the_code_defaults():
+    cfg = load_config()
+    loaded = load_rule_config(cfg.resolve(cfg.paths.rule_engine))
+    assert loaded.model_dump(exclude={"note"}) == RuleConfig().model_dump(exclude={"note"})
 
-@pytest.mark.parametrize("raw, ok", [
-    ('{"adapt_now": true, "action": "merge", "confidence": 0.8, "reason": "stable"}', True),
-    ('```json\n{"adapt_now": false, "action": "none", "confidence": 0.9, "reason": "early"}\n```', True),
-    ("not json", False),
-    ('{"adapt_now": true, "action": "merge", "confidence": "high", "reason": "x"}', False),     # strict types
-    ('{"adapt_now": true, "action": "hide_text", "confidence": 0.8, "reason": "x"}', False),    # text hidden
-    ('{"adapt_now": false, "action": "merge", "confidence": 0.8, "reason": "x"}', False),       # inconsistent
-    ('{"adapt_now": true, "action": "merge", "confidence": 0.8, "reason": "x", "extra": 1}', False),
+
+# --- LLM prompt and answer --------------------------------------------------------------------------
+
+def test_both_engines_get_the_same_data():
+    cfg = load_config()
+    f = feats(pts(TIMES, [sh()] * 5))
+    prompt, schema, payload = build_advice_prompt(PromptTemplates(cfg.resolve(cfg.paths.prompts)), f, CFG)
+    assert payload == {"features": f, "allowed_actions": ["none", "merge"]}
+    assert json.dumps(f, ensure_ascii=False, indent=1) in prompt and "$" not in prompt.replace("$defs", "")
+    # the model writes the facts and the reason before the action
+    assert list(schema["properties"]) == ["time_check", "gaze_check", "errors_last_run", "reason", "action", "confidence"]
+
+
+@pytest.mark.parametrize("action, over, ok", [
+    ("merge", {}, True),
+    ("none", {}, True),
+    ("repair", {}, False),                                   # not offered without errors
+    ("hide_text", {}, False),                                # no such action
+    ("merge", {"time_check": "improving"}, False),           # contradicts the data
+    ("merge", {"gaze_check": "settled"}, False),
+    ("none", {"errors_last_run": 3}, False),
+    ("merge", {"confidence": "high"}, False),                # strict types
+    ("merge", {"extra": 1}, False),
+    ("merge", {"reason": ""}, False),
 ])
-def test_validate_advice(raw, ok):
-    f = build_features(pts([300, 180, 150], hidden=[["text"]] * 3), "gaze", FC)
-    res, outcome = validate_advice(raw, f)
+def test_validate_advice(action, over, ok):
+    f = feats(pts(TIMES))
+    res, outcome = validate_advice(llm_answer(f, action, **over), f, CFG)
     assert outcome.ok is ok and (res is not None) is ok
+    if ok:
+        assert res.adapt_now is (action != "none")
 
 
-# --- controller: advice after every repetition, logged, flow unchanged ----------------------------
+@pytest.mark.parametrize("raw", [None, "", "not json", "[]", "{}", '{"action": "merge"'])
+def test_garbage_is_refused(raw):
+    res, outcome = validate_advice(raw, feats(pts(TIMES)), CFG)
+    assert res is None and not outcome.ok and outcome.errors
 
-def test_shadow_advice_is_logged_after_every_repetition(session, tmp_path):
-    from app.llm.mock_client import MockLLMClient
+
+def test_code_fence_is_accepted():
+    f = feats(pts(TIMES))
+    assert validate_advice(f"```json\n{llm_answer(f, 'none')}\n```", f, CFG)[1].ok
+
+
+# --- controller: both engines answer after every repetition -----------------------------------------
+
+def test_both_answers_are_logged_after_every_repetition(session, tmp_path):
     cfg = make_cfg(tmp_path)
     cfg.advice.llm = True
-    ctl, win, src = session(MockLLMClient(), cfg=cfg)
+    ctl, win, src = session(ScriptedLLM(), cfg=cfg)
     for _ in range(3):
         play(ctl, win, src)
-        assess(win, "keep")
-    play(ctl, win, src)
-    from tests.test_full_loop import wait_until
-    wait_until(lambda: len([a for a in ctl.advice if a.engine == "llm"]) == 4)
-    assert ctl.state == State.SAVED and ctl.current_set.version_level == 0      # advice never changes the flow
-    engines = [(a.run, a.engine) for a in ctl.advice]
-    assert sorted(engines) == sorted([(r, e) for r in (1, 2, 3, 4) for e in ("rules", "llm")])
-    assert all(a.valid for a in ctl.advice) and all(a.result.action == "none" for a in ctl.advice if a.run < 3)
-    assert [c.call for c in ctl.llm_calls].count("advice") == 4
+        next_run(ctl, win)
+    wait_until(lambda: len([a for a in ctl.advice if a.engine == "llm"]) == 3)
+    assert sorted((a.run, a.engine) for a in ctl.advice) == sorted((r, e) for r in (1, 2, 3) for e in ("rules", "llm"))
     lines = (ctl.logger.dir / "advice.jsonl").read_text(encoding="utf-8").splitlines()
-    assert len(lines) == 8 and json.loads(lines[0])["features"]["repetition"] == 1
+    assert len(lines) == 6 and json.loads(lines[0])["features"]["repetition"] == 1
     ctl.force_end()
     ctl.wait_for_tasks(5000)
-    archived = load_session(ctl.logger.dir)
-    assert len(archived.advice) == 8
+    assert len(load_session(ctl.logger.dir).advice) == 6
 
 
 # --- study export ---------------------------------------------------------------------------------
@@ -163,7 +193,7 @@ def test_shadow_advice_is_logged_after_every_repetition(session, tmp_path):
 def test_study_export_workbook(session, tmp_path):
     ctl, win, src = session(ScriptedLLM([]), pid="STUDY01")
     play(ctl, win, src)
-    assess(win, "keep")
+    next_run(ctl, win)
     play(ctl, win, src)
     ctl.end_session()
     finish_survey(win)
@@ -183,7 +213,7 @@ def test_study_export_workbook(session, tmp_path):
     summary = pd.read_excel(xlsx, sheet_name="Summary")
     assert list(summary["repetition"]) == [1, 2] and (summary["n"] == 1).all()
     adapt = pd.read_excel(xlsx, sheet_name="Adaptations")
-    assert set(adapt["source"]) == {"participant", "advice_rules"}
+    assert set(adapt["source"]) == {"decider_rules", "advice_rules"}
     for name in ("participants", "steps", "runs", "adaptations", "summary", "data_quality"):
         assert (xlsx.parent / f"{name}.csv").exists()
 
@@ -241,23 +271,21 @@ def test_prior_study_read_summarize_replay(tmp_path):
     data = summarize(parts, issues, path)
     assert set(data["groups"]) == {"BUB", "BLB", "SPB"} and data["groups"]["BUB"]["runs"][0]["rel_time_median"] == 1.0
     assert "XX" not in json.dumps(data)                                                 # no initials
-    rows = replay(parts, "gaze", RuleConfig())
+    rows = replay(parts, RuleConfig())
     assert len(rows) == 3 * 7 and all(r["engine"] == "rules" for r in rows)
     first_bub = next(r for r in rows if r["participant"] == "BUB_01" and r["adapt_now"])
-    assert first_bub["action"] == "hide_video" and first_bub["repetition"] >= 3
+    assert first_bub["action"] == "merge" and first_bub["repetition"] >= 3
 
 
 # --- dry run --------------------------------------------------------------------------------------
 
-def test_llm_dryrun_on_a_recording(session, tmp_path, monkeypatch):
+def test_llm_dryrun_on_a_recording(session, tmp_path):
     from tools import llm_dryrun
-    ctl, win, src = session(ScriptedLLM([1]))
+    ctl, win, src = session(ScriptedLLM())
     play(ctl, win, src)
-    assess(win, "compress")
-    notice(ctl, win)
+    next_run(ctl, win)
     play(ctl, win, src)
     ctl.force_end()
-    report = llm_dryrun.dry_run(ctl.logger.dir, "mock", "both")
+    report = llm_dryrun.dry_run(ctl.logger.dir, "mock")
     assert [r["repetition"] for r in report["runs"]] == [1, 2]
-    assert all(r["advice"]["valid"] for r in report["runs"]) and "analysis" in report["runs"][0]
-    assert report["summary"]["advice_valid"] == 2 and report["summary"]["agreement_with_rules"] == 2
+    assert report["valid"] == report["agreement_with_rules"] == 2

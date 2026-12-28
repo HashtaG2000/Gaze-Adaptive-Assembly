@@ -3,7 +3,8 @@ the LLM never has to do arithmetic such as "is 65 s close to 60 s?").
 
 A RunPoint is run-level on purpose: it can be built from a live RunSummary (per-step data
 aggregated) or from the earlier study's spreadsheet (run-level frame counts), so the same rules
-and the same LLM prompt can be replayed on old data.
+and the same LLM prompt can be replayed on old data. The ladder position and the per-step errors
+are added by app/advice/levels.py.
 
 Shares are percentages of ALL gaze samples of the run, weighted by step duration; steps without
 any gaze sample are left out, and a run without any gaze sample has no shares (None, not 0 %):
@@ -13,7 +14,7 @@ any gaze sample are left out, and a run without any gaze sample has no shares (N
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -25,6 +26,7 @@ SHARE_GROUPS: dict[str, tuple[str, ...]] = {
     "progress": ("progress",), "buttons": ("btn_back", "btn_next", "interaction"), "away": ("off_screen",),
     "other": ("other",), "invalid": ("invalid",),
 }
+PROMPT_SHARES = ("text", "image", "video", "away", "buttons", "invalid")
 
 
 class FeatureConfig(BaseModel):
@@ -32,7 +34,10 @@ class FeatureConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     time_tolerance: float = Field(default=0.10, ge=0, le=1)       # |change vs previous run| <= this = stable
-    low_share_pct: dict[str, float] = Field(default_factory=lambda: {"text": 5.0, "image": 5.0, "video": 10.0})
+    # gaze share on the instructions (text + image + video): |change vs previous run| <= this many
+    # percentage points = settled (the person no longer learns to do without the instructions)
+    gaze_tolerance_pts: float = Field(default=9.0, ge=0, le=100)
+    gaze_min_valid_pct: float = Field(default=30.0, ge=0, le=100)  # fewer valid samples = gaze not usable
 
 
 @dataclass
@@ -42,7 +47,6 @@ class RunPoint:
     n_steps: int
     version_level: int = 0
     merge_level: int = 0
-    hidden: list[str] = field(default_factory=list)
     expected_s: Optional[float] = None            # MTM reference of the run (None = unknown)
     errors: int = 0
     back_presses: int = 0
@@ -64,13 +68,21 @@ def run_point_from_summary(s: RunSummary) -> RunPoint:
     trans = [max(0, len(m.transitions) - 1) for m in gazed]
     return RunPoint(
         repetition=s.repetition, total_s=round(s.totals.total_duration_s, 3), n_steps=len(s.steps),
-        version_level=s.version_level, merge_level=s.settings.merge_level, hidden=list(s.settings.hidden_elements),
+        version_level=s.version_level, merge_level=s.settings.merge_level,
         expected_s=s.totals.total_expected_s or None, errors=s.totals.total_observer_errors,
         back_presses=s.totals.total_back_presses, shares=shares,
         transitions_per_step=round(sum(trans) / len(trans), 2) if trans and shares is not None else None)
 
 
-def _trailing(flags: list[bool]) -> int:
+def usable_shares(p: RunPoint, fcfg: FeatureConfig) -> Optional[dict[str, float]]:
+    """The run's gaze shares, or None if there are none or too many samples were invalid."""
+    if p.shares is None or 100.0 - p.shares.get("invalid", 0.0) < fcfg.gaze_min_valid_pct:
+        return None
+    return p.shares
+
+
+def trailing(flags: list[bool]) -> int:
+    """How many flags at the end of the list are true in a row."""
     n = 0
     for f in reversed(flags):
         if not f:
@@ -79,58 +91,50 @@ def _trailing(flags: list[bool]) -> int:
     return n
 
 
-def build_features(points: list[RunPoint], condition: str, fcfg: FeatureConfig) -> dict[str, Any]:
+def build_features(points: list[RunPoint], fcfg: FeatureConfig) -> dict[str, Any]:
     """Labelled facts about the latest repetition and its history (oldest first)."""
     if not points:
         raise ValueError("no runs")
-    if condition != "gaze":
-        raise ValueError(f"unknown condition {condition!r}")
     last = points[-1]
-    first_total = points[0].total_s or 1.0
-    history, stable, same_version = [], [], []
+    first_total = points[0].total_s
+    shares = [usable_shares(p, fcfg) for p in points]
+    looking = [None if s is None else sum(s.get(el) or 0.0 for el in CONTENT_ELEMENTS) for s in shares]
+    history: list[dict[str, Any]] = []
     for i, p in enumerate(points):
         prev = points[i - 1] if i else None
-        change = (p.total_s / prev.total_s - 1.0) if prev and prev.total_s > 0 else None
-        # a version change makes times jump: stability is only judged within one version
-        is_stable = (change is not None and prev.version_level == p.version_level
-                     and abs(change) <= fcfg.time_tolerance)
-        stable.append(is_stable)
-        same_version.append(p.version_level == last.version_level)
+        # a version change makes times and gaze jump: both are only compared within one version
+        same = prev is not None and prev.version_level == p.version_level
+        change = p.total_s / prev.total_s - 1.0 if prev and prev.total_s > 0 else None
+        gaze_change = looking[i] - looking[i - 1] if same and None not in (looking[i], looking[i - 1]) else None
+        time_check = ("not_available" if change is None or not same else "stable" if abs(change) <= fcfg.time_tolerance
+                      else "improving" if change < 0 else "slower")
+        gaze_check = ("not_available" if gaze_change is None
+                      else "settled" if abs(gaze_change) <= fcfg.gaze_tolerance_pts else "changing")
         row: dict[str, Any] = {
-            "repetition": p.repetition, "version_level": p.version_level, "merge_level": p.merge_level,
-            "hidden": p.hidden, "n_steps": p.n_steps, "total_s": round(p.total_s, 1),
-            "rel_to_first_run": round(p.total_s / first_total, 3),
-            "change_vs_previous_pct": None if change is None else round(100 * change, 1),
-            "time_stable": is_stable,
+            "repetition": p.repetition, "version_level": p.version_level, "level": p.merge_level,
+            "n_steps": p.n_steps, "total_s": round(p.total_s, 1),
+            "rel_to_first_run": round(p.total_s / first_total, 3) if first_total > 0 else None,
+            "change_vs_previous_pct": None if change is None else round(100 * change, 1), "time_check": time_check,
             "mtm_ratio": round(p.total_s / p.expected_s, 2) if p.expected_s else None,
-            "errors": p.errors, "back_presses": p.back_presses,
+            "errors": p.errors, "back_presses": p.back_presses, "gaze_check": gaze_check,
         }
-        if p.shares is not None:
-            row["share_pct"] = {k: p.shares.get(k) for k in ("text", "image", "video", "away", "buttons")}
+        if shares[i] is not None:
+            row["share_pct"] = {k: shares[i].get(k) for k in PROMPT_SHARES}
+            row["instruction_share_pct"] = round(looking[i], 1)
+            row["instruction_share_change_pts"] = None if gaze_change is None else round(gaze_change, 1)
             row["transitions_per_step"] = p.transitions_per_step
         history.append(row)
-
-    visible = [el for el in CONTENT_ELEMENTS if el not in last.hidden]
-    features: dict[str, Any] = {
-        "condition": condition,
+    return {
         "repetition": last.repetition,
-        "merge_level": last.merge_level,
-        "hidden": last.hidden,
-        "visible_content": visible,
-        "runs_on_current_version": _trailing(same_version),
-        "time_stable_runs": _trailing(stable),
+        "runs_on_current_version": trailing([p.version_level == last.version_level for p in points]),
+        "time_check": history[-1]["time_check"],
+        "time_stable_runs": trailing([h["time_check"] == "stable" for h in history]),
         "time_tolerance_pct": round(100 * fcfg.time_tolerance, 1),
+        "gaze_check": history[-1]["gaze_check"],
+        "gaze_settled_runs": trailing([h["gaze_check"] == "settled" for h in history]),
+        "gaze_tolerance_pts": fcfg.gaze_tolerance_pts,
         "errors_last_run": last.errors,
         "back_presses_last_run": last.back_presses,
         "mtm_ratio_last_run": history[-1]["mtm_ratio"],
         "history": history,
     }
-    low: dict[str, int] = {}
-    for el in ("text", "image", "video"):
-        thr = fcfg.low_share_pct.get(el)
-        flags = [p.shares is not None and thr is not None and el not in p.hidden
-                 and (p.shares.get(el) or 0.0) < thr for p in points]
-        low[el] = _trailing(flags)
-    features["low_share_threshold_pct"] = dict(fcfg.low_share_pct)
-    features["low_share_runs"] = low
-    return features

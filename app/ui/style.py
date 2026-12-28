@@ -370,11 +370,6 @@ class OptionCard(QPushButton):
         self.toggled.connect(lambda _: self._refresh_mark())
         self._refresh_mark()
 
-    def set_texts(self, title: str, hint: str = "") -> None:
-        self.title.setText(title)
-        self.hint.setText(hint)
-        self.hint.setVisible(bool(hint))
-
     def _refresh_mark(self) -> None:
         px = max(14, self.title.fontMetrics().height())
         key = "check_circle" if self.isChecked() else (self.icon_key or "circle_empty")

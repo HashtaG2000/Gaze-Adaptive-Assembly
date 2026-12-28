@@ -4,10 +4,10 @@ import json
 import pytest
 
 from app.config import PROJECT_ROOT, load_config
-from app.models import ALL_AOIS, GAZE_METRIC_FIELDS, GazeSample, InstructionSet, StepEvent
+from app.models import ALL_AOIS, GazeSample, InstructionSet, StepEvent
 from app.pipeline.aoi import AoiMap
 from app.pipeline.preprocess import PreprocessError, compute_step_metrics, step_intervals, visit_sequence
-from app.pipeline.summary import SummaryHistory, build_run_summary, summary_for_condition
+from app.pipeline.summary import SummaryHistory, build_run_summary
 
 import numpy as np
 
@@ -203,12 +203,7 @@ def test_run_summary_totals(iset, amap):
 def test_summary_for_the_llm_has_gaze_fields(iset, amap):
     samples, events = simple_run(iset, filler(iset))
     s = build_run_summary(1, 1, iset, samples, events, amap)
-    gaze = summary_for_condition(s, "gaze")
-    for f in GAZE_METRIC_FIELDS:
-        assert f in gaze["steps"][0]
-    with pytest.raises(ValueError):
-        summary_for_condition(s, "time_only")            # time_only was removed
-    assert gaze["steps"][0]["back_presses"] == 0
+    assert s.steps[0].dwell_pct and s.steps[0].back_presses == 0
 
 
 def test_history(iset, amap):
@@ -216,9 +211,7 @@ def test_history(iset, amap):
     h = SummaryHistory()
     for r in (1, 2, 3, 4):
         h.add(build_run_summary(r, r, iset, samples, events, amap))
-    assert [s.run for s in h.last(2)] == [3, 4]
-    assert [s.run for s in h.last(10)] == [1, 2, 3, 4]
-    assert h.last(0) == []
+    assert [s.run for s in h.all()] == [1, 2, 3, 4]
     with pytest.raises(ValueError):
         h.add(build_run_summary(2, 2, iset, samples, events, amap))
 
@@ -228,7 +221,7 @@ def test_history_by_run(iset, amap):
     h = SummaryHistory()
     for n in (1, 2, 3):
         h.add(build_run_summary(n, n, iset, samples, events, amap))
-    assert [s.repetition for s in h.all()] == [1, 2, 3] and [s.run for s in h.last(2)] == [2, 3]
+    assert [s.repetition for s in h.all()] == [1, 2, 3]
     assert h.get(2).repetition == 2 and h.get(99) is None
     with pytest.raises(ValueError):
         build_run_summary(4, None, iset, samples, events, amap)    # every run is a repetition

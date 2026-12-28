@@ -1,4 +1,4 @@
-"""Authorable content stored as JSON: media catalog, LLM rules, surveys."""
+"""Authorable content stored as JSON: media catalog, surveys."""
 from __future__ import annotations
 
 from typing import Literal, Optional
@@ -19,7 +19,7 @@ class MediaItem(_Strict):
     type: Literal["image", "video"]
     path: str
     role: Literal["part", "position", "method"]
-    description: str = Field(default="", max_length=400)   # given to the LLM
+    description: str = Field(default="", max_length=400)
     tags: list[str] = Field(default_factory=list, max_length=20)
 
     @field_validator("path")
@@ -46,37 +46,6 @@ class MediaCatalog(_Strict):
 
     def by_path(self) -> dict[str, MediaItem]:
         return {i.path: i for i in self.items}
-
-
-class Rule(_Strict):
-    id: str = Field(pattern=ID_RE)
-    category: str = Field(default="General", max_length=40)
-    text: str = Field(min_length=1, max_length=2000)
-    enabled: bool = True
-
-    @field_validator("text", "category")
-    @classmethod
-    def _clean(cls, v: str) -> str:
-        return clean_text(v)
-
-
-class RuleSet(_Strict):
-    version: int = 2
-    draft: bool = True
-    note: str = Field(default="", max_length=1000)
-    rules: list[Rule] = Field(default_factory=list, max_length=200)
-
-    @model_validator(mode="after")
-    def _unique(self) -> "RuleSet":
-        ids = [r.id for r in self.rules]
-        if len(ids) != len(set(ids)):
-            raise ValueError("rule ids must be unique")
-        return self
-
-    def render(self) -> str:
-        """Enabled rules as text for the LLM prompt."""
-        lines = [f"{i}. [{r.category}] {r.text}" for i, r in enumerate((r for r in self.rules if r.enabled), 1)]
-        return "\n".join(lines) if lines else "(no rules enabled)"
 
 
 class SurveyScale(_Strict):

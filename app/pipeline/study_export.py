@@ -43,7 +43,7 @@ def _instr_no_buttons(sh: Optional[dict[str, float]]) -> Optional[float]:
 
 def _first_adaptation(s: ArchivedSession) -> dict[str, Any]:
     out: dict[str, Any] = {}
-    applied = next((d for d in s.decisions if d.decision == "applied"), None)
+    applied = next((d for d in s.decisions if d.decision == "auto_change"), None)
     out["first_applied_run"] = applied.run if applied else None
     for eng in ("rules", "llm"):
         rec = next((a for a in s.advice if a.engine == eng and a.result and a.result.adapt_now), None)
@@ -54,7 +54,7 @@ def _first_adaptation(s: ArchivedSession) -> dict[str, Any]:
 
 def _runs(s: ArchivedSession, pid: str, cond: str) -> list[dict[str, Any]]:
     rows, first = [], None
-    auto = {d.run: d for d in s.decisions if d.decision in ("auto_change", "auto_keep")}   # level path
+    auto = {d.run: d for d in s.decisions}   # level path
     for summ in s.history.all():
         p = run_point_from_summary(summ)
         first = first or p.total_s or None
@@ -105,21 +105,17 @@ def _adaptations(s: ArchivedSession, pid: str, cond: str) -> list[dict[str, Any]
     rows = []
     for d in s.decisions:
         det = d.detail or {}
-        auto = d.decision in ("auto_change", "auto_keep")      # applied decision of the rules / llm decider
         rows.append({"participant": pid, "condition": cond, "run": d.run,
-                     "source": f"decider_{det.get('decider')}" if auto else "participant",
-                     "event": d.decision, "action": det.get("action") if auto else det.get("direction"),
-                     "hide": "|".join(det.get("hide") or []),
-                     "show": "|".join(det.get("show") or []), "difficulty": det.get("difficulty"),
+                     "source": f"decider_{det.get('decider')}",
+                     "event": d.decision, "action": det.get("action"),
                      "from_version": d.from_version, "to_version": d.to_version,
-                     "confidence": det.get("confidence") if auto else None,
-                     "valid": det.get("valid") if auto else None,
-                     "reason": det.get("reason") if auto else None, "latency_s": None})
+                     "confidence": det.get("confidence"), "valid": det.get("valid"), "reason": det.get("reason"),
+                     "latency_s": None})
     for a in s.advice:
         r = a.result
         rows.append({"participant": pid, "condition": cond, "run": a.run, "source": f"advice_{a.engine}",
                      "event": "propose" if r and r.adapt_now else "no_change", "action": r.action if r else None,
-                     "hide": None, "show": None, "difficulty": None, "from_version": None, "to_version": None,
+                     "from_version": None, "to_version": None,
                      "confidence": r.confidence if r else None, "valid": a.valid,
                      "reason": r.reason if r else "; ".join(a.errors), "latency_s": a.latency_s})
     return rows
@@ -128,7 +124,7 @@ def _adaptations(s: ArchivedSession, pid: str, cond: str) -> list[dict[str, Any]
 def _participant(s: ArchivedSession, pid: str, cond: str, runs: list[dict[str, Any]]) -> dict[str, Any]:
     m = s.meta
     row: dict[str, Any] = {"participant": pid, "folder": s.dir.name,
-                           "decider": str(m.get("decider", "participant")), "condition": cond,
+                           "decider": str(m.get("decider", "")), "condition": cond,
                            "started": m.get("started_at"), "gaze_source": m.get("gaze_source"),
                            "llm_client": m.get("llm_client"), "gamification_at_start": m.get("gamification_at_start"),
                            "instruction_set": m.get("instruction_set_file"), "n_repetitions": len(runs)}
@@ -214,7 +210,7 @@ def build_study_tables(folders: Iterable[Path]) -> tuple[dict[str, pd.DataFrame]
             skipped.append(f"{Path(folder).name}: {exc}")
             continue
         pid, cond = s.participant_id, str(s.meta.get("condition", "?"))
-        decider = str(s.meta.get("decider", "participant"))    # study group (older recordings: participant)
+        decider = str(s.meta.get("decider", ""))    # study group
         r = [{"decider": decider, **row} for row in _runs(s, pid, cond)]
         st = [{"decider": decider, **row} for row in _steps(s, pid, cond)]
         runs += r

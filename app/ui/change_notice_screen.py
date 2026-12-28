@@ -1,6 +1,6 @@
-"""Change notice (participant-facing): the layout change the participant asked for is applied.
+"""Change notice (participant-facing): the decider changed the instructions.
 
-Shows the LLM's short message and what changed. There is nothing to accept or try out: the next
+Shows a short message and what changed. There is nothing to accept or try out: the next
 repetition simply uses the new layout. One button: "Continue" (continue_clicked).
 """
 from __future__ import annotations
@@ -68,10 +68,7 @@ class ChangeNoticeScreen(ScaledScreen):
         lay.addSpacing(24)
         lay.addLayout(buttons)
 
-    def show_notice(self, message: str, items: list[str], level_up: Optional[str] = None,
-                    auto: bool = False) -> None:
-        """auto = changed by the decider (rules / llm), not at the participant's request."""
-        self.header.set(t("change_notice.title"), t("change_notice.auto_subtitle" if auto else "change_notice.subtitle"))
+    def show_notice(self, message: str, items: list[str], level_up: Optional[str] = None) -> None:
         self.message.setText(message)
         while self.items_box.count():
             w = self.items_box.takeAt(0).widget()

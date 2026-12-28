@@ -332,13 +332,11 @@ class SessionTabs(QTabWidget):
                 return f"run {rec.run} ({rec.result.action})" if rec else "–"
             lines.append(t("cockpit.advice_line", rules=first("rules"), llm=first("llm")))
         dec = [d.decision for d in v.decisions]
-        lines.append(t("cockpit.analytics_requests", n=dec.count("request"), applied=dec.count("applied")))
+        lines.append(t("cockpit.analytics_changes", n=dec.count("auto_change"), total=len(dec)))
         lines.append("")
         for d in v.decisions:
-            if d.decision == "request" and d.detail:
-                lines.append(f"  run {d.run}: difficulty {d.detail.get('difficulty') or '–'}, "
-                             f"{d.detail.get('direction')}, hide {', '.join(d.detail.get('hide') or []) or '–'}, "
-                             f"show {', '.join(d.detail.get('show') or []) or '–'}")
+            if d.decision == "auto_change" and d.detail:
+                lines.append(f"  run {d.run}: {d.detail.get('action')} - {d.detail.get('reason')}")
         lines += ["", t("cockpit.error_steps") + ":"]
         lines += self._error_step_lines(runs) or ["  –"]
         self.analytics_text.setPlainText("\n".join(str(x) for x in lines))
@@ -568,8 +566,7 @@ class SessionTabs(QTabWidget):
         self.dec_table.insertRow(r)
         req = ""
         if d.detail:
-            req = (f"difficulty {d.detail.get('difficulty') or '–'}; {d.detail.get('direction')}; "
-                   f"hide {d.detail.get('hide') or '–'}; show {d.detail.get('show') or '–'}")
+            req = f"{d.detail.get('action') or '–'}: {d.detail.get('reason') or '–'}"
         for c, v in enumerate([f"{d.wall_time:%H:%M:%S}", d.run, d.decision, d.from_version,
                                "" if d.to_version is None else d.to_version, req]):
             self.dec_table.setItem(r, c, QTableWidgetItem(str(v)))

@@ -18,14 +18,14 @@ ICONS = {
     # navigation / actions
     "back": "fa6s.arrow-left", "next": "fa6s.arrow-right", "play": "fa6s.circle-play",
     "check": "fa6s.check",
-    "close": "fa6s.xmark", "revert": "fa6s.rotate-left", "export": "fa6s.file-export",
+    "close": "fa6s.xmark", "export": "fa6s.file-export",
     # screen headers
-    "app": "fa6s.eye", "welcome": "fa6s.shapes", "direction": "fa6s.sliders", "elements": "fa6s.list-check",
+    "app": "fa6s.eye", "welcome": "fa6s.shapes", 
     "proposal": "fa6s.wand-magic-sparkles", "feedback": "fa6s.clipboard-question", "done": "fa6s.circle-check",
     "thinking": "fa6s.brain", "warning": "fa6s.circle-exclamation", "item": "fa6s.cubes",
     # gamification
     "streak": "fa6s.bolt", "level": "fa6s.medal", "level_up": "fa6s.circle-arrow-up", "trophy": "fa6s.trophy",
-    "star": "fa6s.star", "star_empty": "fa5.star",
+    "star": "fa6s.star", 
     # elements
     "text": "fa6s.font", "image": "fa6s.image", "video": "fa6s.video", "gamification": "fa6s.trophy",
     # Workspace
@@ -33,14 +33,13 @@ ICONS = {
     "repetition": "fa6s.repeat", "version": "fa6s.code-branch", "valid": "fa6s.circle-check",
     "invalid": "fa6s.circle-xmark",
     # new design
-    "check_circle": "fa6s.circle-check", "circle_empty": "fa5.circle", "square_empty": "fa5.square",
+    "check_circle": "fa6s.circle-check", "circle_empty": "fa5.circle", 
     "flag": "fa6s.flag-checkered",
     "power": "fa6s.power-off", "cockpit": "fa6s.sliders",
     "sessions": "fa6s.folder-open", "author": "fa6s.pen-ruler", "chart": "fa6s.chart-line", "save": "fa6s.floppy-disk",
     "plus": "fa6s.plus", "trash": "fa6s.trash", "up": "fa6s.arrow-up", "down": "fa6s.arrow-down",
     "import": "fa6s.file-import", "copy": "fa6s.copy", "refresh": "fa6s.rotate",
-    "difficulty": "fa6s.gauge", "compact": "fa6s.layer-group",
-    "rules": "fa6s.scale-balanced", "media": "fa6s.photo-film", "steps": "fa6s.list-ol", "live": "fa6s.tower-broadcast",
+    "media": "fa6s.photo-film", "steps": "fa6s.list-ol", "live": "fa6s.tower-broadcast",
     "chevron_down": "fa6s.chevron-down", "chevron_right": "fa6s.chevron-right",
     "camera": "fa6s.camera",
 }

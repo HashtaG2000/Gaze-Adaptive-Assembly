@@ -189,7 +189,8 @@ def load_session(folder: Path) -> ArchivedSession:
     checks = _parse_list(read_jsonl(folder / "verifications.jsonl"), VerificationRecord, None, s.problems,
                          "verifications")
     s.verifications = list({v.id: v for v in checks}.values())   # a review rewrites its check
-    s.advice = _parse_list(read_jsonl(folder / "advice.jsonl"), AdviceRecord, None, s.problems, "advice")
+    advice = _parse_list(read_jsonl(folder / "advice.jsonl"), AdviceRecord, None, s.problems, "advice")
+    s.advice = list({(a.run, a.engine): a for a in advice}.values())    # the last answer counts (late verdicts)
     vdir = folder / "versions"
     if vdir.is_dir():
         for p in sorted(vdir.glob("v*.json")):

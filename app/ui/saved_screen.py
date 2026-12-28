@@ -1,4 +1,4 @@
-"""P3 - Repetition completed (participant-facing): "Repetition N completed!" -> feedback."""
+"""P3 - Repetition completed (participant-facing): "Repetition N completed!"."""
 from __future__ import annotations
 
 from typing import Optional
@@ -19,7 +19,6 @@ class SavedScreen(ScaledScreen):
         self.icon = icon_tile("check", "emerald_round")
         self.title = label("", "title")
         self.text = label("", "body")
-        self.review = label(t("saved.review"), "muted")
         # achievements of this run (gamification only); hidden chips take no space
         self.badge_best = Chip(t("saved.badge_best"), "emerald", ["trophy"])
         self.badge_correct = Chip("", "blue", ["check_circle"])
@@ -47,8 +46,7 @@ class SavedScreen(ScaledScreen):
         lay.addSpacing(26)
         lay.addLayout(self.badges)
         lay.addSpacing(26)
-        lay.addWidget(self.review)
-        lay.addSpacing(60)
+        lay.addSpacing(34)
         lay.addLayout(row)
         lay.addStretch(4)
 

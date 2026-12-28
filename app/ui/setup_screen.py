@@ -27,13 +27,6 @@ from app.ui.style import C
 from app.ui.workspace_widgets import section_label
 
 GAZE_SOURCES: tuple[str, ...] = ("mouse", "gazepoint", "mock")
-# Gemini (online, Google servers) is not offered for the study: everything runs locally (mock / Ollama).
-# The client code stays as a backup; to offer it again, remove it from MENU_HIDDEN.
-# Decider "participant" (feedback screens, the earlier design) is not a study group; the code stays.
-MENU_HIDDEN: tuple[str, ...] = ("gemini", "participant")
-MENU_DECIDERS: tuple[str, ...] = tuple(n for n in DECIDERS if n not in MENU_HIDDEN)
-LLM_CLIENTS: tuple[str, ...] = tuple(n for n in CLIENT_NAMES if n not in MENU_HIDDEN)
-CHECKERS: tuple[str, ...] = tuple(n for n in VISION_NAMES if n not in MENU_HIDDEN)
 
 
 @dataclass
@@ -46,7 +39,7 @@ class SetupChoice:
     llm_client: str
     questionnaire: dict[str, Any] = field(default_factory=dict)
     gamification: bool = True   # gamification elements shown at session start
-    decider: str = "participant"  # participant requests | rules | llm (automatic level changes)
+    decider: str = "rules"      # study group: rules | llm
 
 
 SourceFactory = Callable[[str], GazeSource]
@@ -67,19 +60,19 @@ class SessionConfigBox(QWidget):
         self._session_active = False
 
         self.decider_combo = QComboBox()       # study group: who changes the instructions
-        for name in MENU_DECIDERS:
+        for name in DECIDERS:
             self.decider_combo.addItem(t(f"cockpit.deciders.{name}"), name)
         self.gaze_combo = QComboBox()
         self.gaze_combo.addItems(list(GAZE_SOURCES))
         self.llm_combo = QComboBox()
-        self.llm_combo.addItems(list(LLM_CLIENTS))
+        self.llm_combo.addItems(list(CLIENT_NAMES))
         self.gamify_check = QCheckBox(t("cockpit.gamification_start"))
         self.gamify_check.setChecked(True)
         self.camera_combo = QComboBox()
         self.camera_combo.addItems(list(CAMERA_NAMES))
         self.device_combo = QComboBox()
         self.checker_combo = QComboBox()
-        self.checker_combo.addItems(list(CHECKERS))
+        self.checker_combo.addItems(list(VISION_NAMES))
         self.st_connected, self.st_receiving, self.st_rate = QLabel(), QLabel(), QLabel()
         self.st_camera = QLabel()
         self.st_message = QLabel()
