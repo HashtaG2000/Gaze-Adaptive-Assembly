@@ -4,8 +4,9 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from app.config import PROJECT_ROOT, load_config
-from app.models import InstructionSet, InstructionSettings, Step
+from gaze_app.common.paths import PROJECT_ROOT
+from gaze_app.entities import InstructionSet, InstructionSettings, Step
+from gaze_app.memory.config_store import load_config
 
 BASE_SET = PROJECT_ROOT / "tests/fixtures/duplo_tower_base.json"
 

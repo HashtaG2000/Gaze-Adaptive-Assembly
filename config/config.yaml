@@ -1,0 +1,204 @@
+# Gaze-Adaptive Assembly Instructions - main configuration.
+# Every setting of the app lives here or in the data files under data/ (texts, theme, rules,
+# media catalog, instruction sets, surveys). Coordinates are pixels on the 1920x1080 canvas.
+
+app:
+  name: "Gaze-Adaptive Assembly Study"
+  version: "2.5.0"
+  locale: "en" # data/locale/<locale>.json holds every user-visible text
+  gc_interval_ms: 1000 # memory clean-up runs in the GUI thread only (src/gaze_app/ui/gui_gc.py)
+
+screen:
+  width: 1920
+  height: 1080
+  fullscreen: true
+  monitor_index: 0 # index of the tracked monitor (QGuiApplication.screens())
+
+# Fixed element rectangles on the player screen. These rectangles ARE the AOIs.
+# Hidden elements leave their rectangle empty (blank space); other elements never move.
+# gamification: repetition, streak, points and level chips (blank when gamification is off).
+aoi:
+  progress: { x: 60, y: 30, w: 1100, h: 70 }
+  gamification: { x: 1180, y: 30, w: 680, h: 70 }
+  text: { x: 60, y: 120, w: 1800, h: 160 }
+  image: { x: 60, y: 310, w: 880, h: 560 }
+  video: { x: 980, y: 310, w: 880, h: 560 }
+  interaction: { x: 660, y: 910, w: 600, h: 130 }
+  btn_back: { x: 60, y: 920, w: 320, h: 120 }
+  btn_next: { x: 1540, y: 920, w: 320, h: 120 }
+
+input:
+  next_key: "Space" # Qt key name; a USB buzzer mapped to this key also works
+  back_key: null # optional keyboard key for "Back"
+  debounce_ms: 300 # ignore repeated Next/Back presses within this window (buzzer bounce)
+
+participant_id:
+  pattern: "^[A-Z0-9]{7}$" # 7 characters, capital letters and digits
+  length: 7
+  example: "P000042" # shown as placeholder
+  allow_duplicates: false # refuse IDs that already have a session folder
+
+# Participant intake (P0). DRAFT questionnaire - edit for the study.
+# type: text | number | choice (choice is shown as large option cards).
+intake:
+  questions:
+    - { id: age, label: "Age", type: number, min: 16, max: 99, required: true }
+    - {
+        id: gender,
+        label: "Gender",
+        type: choice,
+        required: true,
+        options: ["Female", "Male", "Diverse", "Prefer not to say"],
+      }
+    - {
+        id: visual_correction,
+        label: "Visual correction",
+        type: choice,
+        required: true,
+        options: ["None", "Glasses", "Soft contacts", "Hard contacts"],
+      }
+    - {
+        id: duplo_experience,
+        label: "Prior Duplo / assembly experience",
+        type: choice,
+        required: true,
+        options: ["None", "A little", "Moderate", "A lot"],
+      }
+
+# The engine that decides belongs to the task (key = id of the instruction set). A set that is not
+# listed uses the rule engine. The task is chosen in
+# Workspace -> Live. visible: false = kept as a backup, but shown nowhere in the app.
+tasks:
+  duplo_task_a: { decider: rules, visible: true }
+  duplo_task_b: { decider: llm, visible: true }
+
+# Shadow advice after every repetition: a rule engine (data/rules/rule_engine.json) and the LLM
+# each answer (advice.jsonl). The decider of the task is applied, the other one is only
+# logged. Used to compare rule-based vs. LLM-based adaptation on the same data.
+advice:
+  rules: true
+  llm: true # one extra background LLM call per repetition (session's LLM)
+
+loop:
+  max_repetitions: null # null = until the researcher ends the session
+  analysing_min_display_s: 8 # same waiting time in both groups: the LLM (median 6 s) is rarely slower
+  verdict_settle_ms: 300 # a late verdict restarts the decision after this pause
+
+gamification:
+  on_at_start: false # pre-flight default
+  streak_mode: observer # observer: steps verified "correct" in a row | repetitions: runs without "Back"
+  show_completion_time: true # completion time on the "repetition completed" screen
+  show_points: true # points chip in the gamification row
+  points_per_step: 10
+  points_correct_bonus: 5 # extra points when a step is verified correct (observer or camera)
+  cheer_streaks: [3, 5, 10] # the guide praises these streaks (small tag on the speech bubble)
+  speak_s: 1.6 # the guide's mouth moves this long after a new step
+  cheer_s: 2.5
+  flash_ms: 900 # chip highlight when the streak / points grow
+  show_personal_best: true # "new personal best" on the "repetition completed" screen
+
+post_survey:
+  enabled: true
+  # questionnaires at the end, in this order (data/surveys/<id>.json):
+  #   nasa_tlx  workload, 6 items (scale 1-10, as the workload items of the earlier study)
+  #   sus       System Usability Scale
+  surveys: [nasa_tlx, sus]
+
+ui:
+  pixmap_cache_size: 64
+
+preprocess:
+  # Gaze runs on one AOI shorter than this are dropped from the transition sequence
+  # (and thus from first_aoi / revisit_count). Dwell % always uses every sample. 0 = off.
+  min_visit_ms: 0
+
+gaze:
+  mouse:
+    rate_hz: 60
+  gazepoint:
+    host: "127.0.0.1"
+    port: 4242
+    reconnect_s: 2.0
+    # Open Gaze API names, verified against "Open Gaze API Ver. 2.0" (Gazepoint, rev. Nov 18 2013):
+    #   <SET ID="ENABLE_SEND_..." STATE="1" />  ->  <ACK ID="..." STATE="1" />  (lines end with CRLF)
+    #   TIME  = seconds since system initialisation or calibration
+    #   FPOGX/FPOGY = fixation POG as fraction of screen (0,0 top-left .. 1,1 bottom-right)
+    #   FPOGV = 1 if fixation POG valid; FPOGID = fixation number; CNT = record counter
+    # Use BPOGX/BPOGY/BPOGV (+ ENABLE_SEND_POG_BEST) instead for unfiltered "best" POG.
+    # ENABLE_SEND_DATA must come last: it starts the stream.
+    enable_commands:
+      - ENABLE_SEND_COUNTER
+      - ENABLE_SEND_TIME
+      - ENABLE_SEND_POG_FIX
+      - ENABLE_SEND_DATA
+    fields:
+      time: TIME
+      x: FPOGX
+      y: FPOGY
+      valid: FPOGV
+      fixation_id: FPOGID
+      counter: CNT
+  mock_server:
+    # Fake GP3 for testing. Local only; different port than the real tracker.
+    host: "127.0.0.1"
+    port: 4343
+    rate_hz: 60
+
+llm:
+  ollama: # local LLM, no key needed
+    host: "127.0.0.1"
+    port: 11434
+    model: "qwen3.5:9b"
+    temperature: 0 # 0 = same input, same answer (reproducible decisions); also used by the step checker
+    timeout_s: 40 # one decision call
+    load_timeout_s: 180 # test call before the session (loads the model)
+    keep_alive: "60m" # keep the model loaded between repetitions
+    num_predict: 600 # longest answer in tokens (stops endless answers)
+    think: false # thinking models (qwen3.5): set false for direct JSON answers
+    num_ctx: 8192 # context window: the longest prompt of a 10-repetition session needs about 4800. 16384 leaves no room on an 8 GB GPU for the picture part of the model (step checker then 4x slower); a too small one silently cuts the prompt
+  check_retry_s: 5 # while the participant fills in the form: test a missing LLM again after this pause
+  advice_max_retries: 1 # ask once more after a failed or refused answer
+  decision_timeout_s: 60 # the participant never waits longer than this; then the level is kept
+
+limits:
+  max_media_mb: 200 # largest file Enrichments imports
+  image_extensions: ["png", "jpg", "jpeg", "webp", "bmp"]
+  video_extensions: ["mp4", "mov", "webm", "avi", "mkv"]
+
+logging:
+  level: INFO
+  max_kb: 2048
+  backups: 5
+
+# Board camera: after every step a photo of the board is taken (USB webcam) and compared with the
+# step's reference image (set in Workspace -> Enrichments -> Reference images). Camera and checker
+# are chosen in the Workspace pre-flight; the check runs in the background (no waiting).
+camera:
+  device_index: 0 # which camera (see the list in the pre-flight)
+  resolution: [1920, 1080]
+  jpeg_quality: 90
+  settle_ms: 150 # pause after "Next" before the photo, so the hand is out of the way
+  mock_error_every_n: 0 # mock camera only: every n-th photo simulates an assembly error
+
+verification:
+  threshold: 0.8 # verdicts below 80 % confidence go to the observer for review
+  ollama_model: "qwen3.5:9b" # tested 12/12 on the tower reference images; alternatives: qwen2.5vl:7b, gemma3:12b
+  max_image_px: 512 # images are downscaled to this before sending (512: 48/48 right, 2.3 s; 1024: 17 s per photo)
+  timeout_s: 60
+  decision_wait_s: 10 # before a decision, wait this long for checks still running
+  drain_timeout_s: 30 # at session end, wait this long for checks still running
+  mock_similarity: 0.92 # mock checker: pixel similarity needed for "correct"
+
+paths:
+  instruction_sets: "data/instruction_sets"
+  ladders: "data/ladders" # pre-made levels per base set (<set id>.json, scripts/supervisor_import.py)
+  media: "data/media"
+  media_catalog: "data/media/catalog.json"
+  locale: "data/locale"
+  surveys: "data/surveys"
+  prompts: "data/prompts" # LLM prompt templates ($placeholders)
+  rule_engine: "data/rules/rule_engine.json" # thresholds of the rule-based shadow advice
+  reference: "data/reference/prior_study.json" # output of scripts/prior_study.py summarize (not read by the app)
+  sessions: "sessions"
+  logs: "logs"
+  exports: "exports" # app-level downloads (AOI layout, ...)

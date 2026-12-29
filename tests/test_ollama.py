@@ -1,13 +1,14 @@
 """Ollama client against a fake local server: request format, every kind of failure, model test call."""
 import json
+import socket
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from app.config import load_config
-from app.llm.client import LLMError
-from app.llm.ollama_client import OllamaClient
+from gaze_app.engines.ollama_engine import OllamaClient
+from gaze_app.entities.ports import LLMError
+from gaze_app.memory.config_store import load_config
 
 
 class _FakeOllama(BaseHTTPRequestHandler):
@@ -66,6 +67,9 @@ def test_prepare_checks_that_the_model_answers(client):
 
 
 def test_ollama_not_running():
-    dead = OllamaClient(load_config().llm.ollama.model_copy(update={"port": 9, "load_timeout_s": 2}))
-    with pytest.raises(LLMError, match="not reachable"):
+    with socket.socket() as s:                       # a port nobody listens on
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    dead = OllamaClient(load_config().llm.ollama.model_copy(update={"port": port, "load_timeout_s": 10}))
+    with pytest.raises(LLMError, match="not running"):
         dead.prepare()

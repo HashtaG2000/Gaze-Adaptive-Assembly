@@ -6,15 +6,17 @@ import pytest
 from PySide6.QtCore import QEventLoop, QTimer
 from PySide6.QtTest import QTest
 
-from app import clock
-from app.config import PROJECT_ROOT, load_config
-from app.gaze.source import GazeSource
-from app.loop.controller import SessionController, State
-from app.models import GazeSample, InstructionSet
-from app.pipeline.archive import participant_exists
-from app.pipeline.export import export_session
-from app.ui.participant_window import ParticipantWindow
-from app.ui.setup_screen import SetupChoice
+from gaze_app.bootstrap import make_controller
+from gaze_app.common import clock
+from gaze_app.common.paths import PROJECT_ROOT
+from gaze_app.devices.gaze_source import GazeSource
+from gaze_app.entities import GazeSample, InstructionSet
+from gaze_app.entities.session import SetupChoice
+from gaze_app.memory.archive import participant_exists
+from gaze_app.memory.config_store import load_config
+from gaze_app.memory.export import export_session
+from gaze_app.ui.participant_window import ParticipantWindow
+from gaze_app.workflows.session import State
 
 BASE_PATH = PROJECT_ROOT / "tests/fixtures/duplo_tower_base.json"
 BASE = InstructionSet.model_validate_json(BASE_PATH.read_text(encoding="utf-8"))
@@ -96,10 +98,10 @@ def session(qapp, tmp_path):
     def make(llm, condition="gaze", via_form=False, gamification=True, pid="E2E0001",
              camera=None, checker=None, cfg=None):
         cfg = cfg or make_cfg(tmp_path)
-        win = ParticipantWindow(cfg, [(BASE_PATH, BASE)], lambda p: participant_exists(tmp_path, p))
+        win = ParticipantWindow(cfg, (BASE_PATH, BASE), lambda p: participant_exists(tmp_path, p))
         win.resize(1920, 1080)
         win.show()
-        ctl = SessionController(cfg, win, lambda name: llm)
+        ctl = make_controller(cfg, win, lambda name: llm)
         src = ScriptedSource()
         src.start()
         made.append((ctl, win))
@@ -241,8 +243,8 @@ def test_force_end_mid_run(session):
 # --- workspace, recordings, export ----------------------------------------------------------------
 
 def make_workspace(cfg):
-    from app.core.repository import ContentRepository
-    from app.ui.workspace import Workspace
+    from gaze_app.memory.repository import ContentRepository
+    from gaze_app.ui.workspace import Workspace
     return Workspace(cfg, ContentRepository(cfg))
 
 
@@ -257,13 +259,16 @@ def test_workspace_live_recordings_and_export(session, tmp_path):
     assert [ws.nav.item(r).text() for r in range(ws.nav.count())] == [
         "Live", "Recordings", "Enrichments", "Visualizations", "Downloads"]
     ctl.observe("correct")
-    assert ws.live.obs_counts.text().startswith("This run: 1 correct")
+    assert ws.live.obs_counts.text().startswith("1 correct")
     src.push(0)
     ws.live.mirror.grab()
     play(ctl, win, src)
     wait_until(lambda: len(ctl.llm_calls) == 1)
     next_run(ctl, win)
-    assert "repetition 1, rules): none" in ws.live.decision_label.text() and ws.live.problem_label.isHidden()
+    panel = ws.live.decision
+    assert panel.engines["rules"].value.text() == "Stay" and "repetition(s) on this version" in panel.engines["rules"].toolTip()
+    assert panel.engines["rules"].objectName() == "tile_active" and panel.errors.value.text() == "0"
+    assert ws.live.problem_label.isHidden() and not ws.enrichments.rules.btn_defaults.isEnabled()   # locked
     tabs = ws.visualizations.tabs
     assert tabs.llm_list.count() == 1 and tabs.run_combo.count() == 1
     ws.live.overlay_check.setChecked(True)
@@ -390,7 +395,7 @@ def test_points_streak_cheers_and_personal_best(session):
 
 def test_guide_speaks_on_new_step(session):
     ctl, win, src = session(ScriptedLLM([]))
-    from app import clock
+    from gaze_app.common import clock
     text = win.player.text
     assert text.gamified and text._speak_until > clock.now()        # talking right after the step appears
     text._speak_until = 0

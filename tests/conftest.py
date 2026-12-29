@@ -1,3 +1,4 @@
+import gc
 import os
 import sys
 from pathlib import Path
@@ -12,7 +13,8 @@ import pytest  # noqa: E402
 @pytest.fixture(scope="session")
 def qapp():
     from PySide6.QtWidgets import QApplication
-    from app.core.gui_gc import GuiGarbageCollector
+    from gaze_app.ui.gui_gc import GuiGarbageCollector
     app = QApplication.instance() or QApplication([])
-    GuiGarbageCollector(100, app)          # as in app/main.py
+    GuiGarbageCollector(100, app)          # as in gaze_app/main.py
     yield app
+    gc.collect()                           # windows go before the application does, not after it

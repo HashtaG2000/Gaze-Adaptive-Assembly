@@ -1,5 +1,5 @@
 {
-  "note": "ASSUMPTIONS for testing (tools/simulate_study.py), not measured data. Learning and gaze curves are shaped like the means of the earlier study (relative time 1.0, 0.58, 0.48, 0.44, 0.41; gaze share 72 -> 60 %).",
+  "note": "ASSUMPTIONS for testing (scripts/simulate_study.py), not measured data. Learning and gaze curves are shaped like the means of the earlier study (relative time 1.0, 0.58, 0.48, 0.44, 0.41; gaze share 72 -> 60 %).",
   "repetitions": 10,
   "seed": 2026,
   "learned_change": 0.1,

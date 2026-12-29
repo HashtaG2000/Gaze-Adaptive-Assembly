@@ -1,7 +1,7 @@
 {
   "version": 2,
   "draft": true,
-  "note": "DRAFT thresholds. min_runs_before_up and repair.clean_runs_after_down are safety limits for BOTH deciders; the other values belong to the rule engine. Starting values follow the earlier study: time levels off after repetition 3-4; gaze_tolerance_pts = normal variation between repetitions 4-7 (75th percentile of the change in the gaze share on text + image + video). Tune with tools/prior_study.py replay and tools/simulate_study.py before the study.",
+  "note": "DRAFT thresholds. min_runs_before_up and repair.clean_runs_after_down are safety limits for BOTH deciders; the other values belong to the rule engine. Starting values follow the earlier study: time levels off after repetition 3-4; gaze_tolerance_pts = normal variation between repetitions 4-7 (75th percentile of the change in the gaze share on text + image + video). Tune with scripts/prior_study.py replay and scripts/simulate_study.py before the study.",
   "features": {
     "time_tolerance": 0.10,
     "gaze_tolerance_pts": 9.0,

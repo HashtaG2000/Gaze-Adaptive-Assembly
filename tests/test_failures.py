@@ -8,12 +8,12 @@ import time
 
 import pytest
 
-from app.llm.client import LLMError
-from app.loop.controller import State
-from app.loop.ladder import ladder_errors
-from app.models import GazeSample
-from app import clock
-from app.pipeline.archive import load_session
+from gaze_app.common import clock
+from gaze_app.entities import GazeSample
+from gaze_app.entities.ports import LLMError
+from gaze_app.memory.archive import load_session
+from gaze_app.nodes.ladder import ladder_errors
+from gaze_app.workflows.session import State
 from tests.test_decider import auto_session, finish_run  # noqa: F401
 from tests.test_full_loop import (  # noqa: F401
     BASE, CONFIG, ScriptedLLM, fill_intake, finish_survey, llm_answer, make_cfg, play, session, wait_until,
@@ -95,14 +95,13 @@ def test_an_error_while_applying_a_decision_continues_with_the_same_version(auto
     assert ctl.current_set.version_level == 0
 
 
-def test_broken_rule_file_keeps_the_version(auto_session, tmp_path):
+def test_broken_rule_file_is_reported_before_the_session(session, tmp_path):
     cfg = make_cfg(tmp_path)
     cfg.paths.rule_engine = tmp_path / "rules.json"
     cfg.paths.rule_engine.write_text("{broken", encoding="utf-8")
-    ctl, win, src = auto_session("rules", cfg=cfg)
-    finish_run(ctl, win, src)
-    wait_until(playing(ctl, 2))
-    assert ctl.decisions[-1].decision == "auto_keep"
+    with pytest.raises(ValueError):                      # main.py shows it to the researcher
+        session(ScriptedLLM(), via_form=True, cfg=cfg)
+    assert not list(tmp_path.glob("*_*/session.json"))
 
 
 def test_disk_failure_does_not_stop_the_session(auto_session, monkeypatch):
@@ -136,9 +135,7 @@ def test_llm_group_does_not_start_without_a_working_llm(session, tmp_path):
     win.intake.btn_start.click()
     assert ctl.state == State.SETUP and "getting ready" in win.intake.error.text()
     llm.works = True                                                 # the researcher starts Ollama
-    wait_until(lambda: not ctl._llm_checking)
-    ctl._check_llm()
-    wait_until(lambda: ctl.llm_ready)
+    wait_until(lambda: ctl.llm_ready and not ctl.problem, 15000)        # found without pressing anything
     win.intake.btn_start.click()
     assert ctl.state == State.PLAYING and ctl.problem == ""
 
@@ -160,8 +157,8 @@ def test_an_error_reported_before_continue_is_used_for_the_decision(auto_session
 
 
 def test_the_decision_waits_for_running_camera_checks(session, tmp_path):
-    from app.camera.source import MockCamera
-    from app.vision.clients import MockVision
+    from gaze_app.devices.camera import MockCamera
+    from gaze_app.engines.vision_engine import MockVision
     cfg = make_cfg(tmp_path)
     cfg.camera.settle_ms, cfg.camera.mock_error_every_n = 0, BASE.n_steps      # only the last photo is wrong
 
@@ -258,8 +255,8 @@ def test_old_windows_are_never_destroyed_by_a_worker_thread(qapp, request):
 
 def test_a_verdict_right_after_the_start_or_the_end_of_a_repetition_counts(auto_session, tmp_path):
     """The Workspace buttons were switched on by a timer: a quick observer lost the verdict."""
-    from app.core.repository import ContentRepository
-    from app.ui.workspace import Workspace
+    from gaze_app.memory.repository import ContentRepository
+    from gaze_app.ui.workspace import Workspace
     cfg = make_cfg(tmp_path)
     ws = Workspace(cfg, ContentRepository(cfg))
     assert not ws.live.btn_error.isEnabled()
@@ -276,5 +273,5 @@ def test_a_verdict_right_after_the_start_or_the_end_of_a_repetition_counts(auto_
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
 def test_windows_accepts_the_request_to_stay_awake():
-    from app.core.awake import keep_awake
+    from gaze_app.devices.awake import keep_awake
     assert keep_awake(True) and keep_awake(False)

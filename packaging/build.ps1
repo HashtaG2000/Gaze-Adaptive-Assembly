@@ -24,7 +24,7 @@ if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
 $out = Join-Path $root "dist\GazeAdaptiveStudy"
 
 # editable content next to the executable (sessions/, logs/, exports/ are created on first use)
-Copy-Item config.yaml $out -Force
+Copy-Item config $out -Recurse -Force
 Copy-Item data $out -Recurse -Force
 Copy-Item README.md $out -Force
 

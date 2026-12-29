@@ -7,15 +7,16 @@ from pathlib import Path
 
 import pytest
 
-from app.camera.source import CameraSource, MockCamera, NoCamera
-from app.config import load_config
-from app.llm.client import LLMError
-from app.loop.controller import State
-from app.pipeline.archive import list_sessions, load_session
-from app.pipeline.export import export_session
-from app.pipeline.verdicts import VerdictBook
-from app.vision.clients import MockVision, OllamaVision, block_similarity
-from app.vision.verify import load_jpeg, validate_verification
+from gaze_app.devices.camera import CameraSource, MockCamera, NoCamera
+from gaze_app.engines.images import load_jpeg
+from gaze_app.engines.vision_engine import MockVision, OllamaVision, block_similarity
+from gaze_app.entities.ports import LLMError
+from gaze_app.memory.archive import list_sessions, load_session
+from gaze_app.memory.config_store import load_config
+from gaze_app.memory.export import export_session
+from gaze_app.nodes.step_check import validate_verification
+from gaze_app.nodes.verdicts import VerdictBook
+from gaze_app.workflows.session import State
 from tests.test_full_loop import BASE, ScriptedLLM, make_cfg, play, session, wait_until  # noqa: F401
 
 REF_DIR = Path(__file__).resolve().parent.parent / "data/media/references/duplo_tower"
@@ -154,8 +155,8 @@ def test_reviews_survive_archive_and_export(session, tmp_path):
 
 
 def test_workspace_shows_checks_and_reviews_from_the_live_view(session, tmp_path):
-    from app.core.repository import ContentRepository
-    from app.ui.workspace import Workspace
+    from gaze_app.memory.repository import ContentRepository
+    from gaze_app.ui.workspace import Workspace
     cfg = make_cfg(tmp_path)
     ctl, win, src = camera_session(session, tmp_path, threshold=1.0)
     ws = Workspace(cfg, ContentRepository(cfg))
@@ -248,3 +249,62 @@ def test_ollama_vision_sends_both_images_and_schema():
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_unplugged_usb_camera_is_reported_and_blocks_nothing(qapp, tmp_path):
+    from collections import deque
+    from types import SimpleNamespace
+
+    from gaze_app.devices.camera import CameraSource, UsbCamera
+    from gaze_app.entities.settings import CameraConfig
+    live = {"on": True}
+    cam = UsbCamera.__new__(UsbCamera)                       # without the hardware part
+    CameraSource.__init__(cam)
+    cam.cfg, cam._error, cam._pending, cam._in_flight = CameraConfig(), "", deque(), {}
+    cam.device = SimpleNamespace(description=lambda: "USB")
+    cam.camera = SimpleNamespace(isActive=lambda: live["on"], start=lambda: None)
+    cam.image_capture = SimpleNamespace(isReadyForCapture=lambda: live["on"], capture=lambda: 7, errorString=lambda: "")
+    failed = []
+    cam.failed.connect(lambda req, msg: failed.append((req, msg)))
+    cam._pending.append((1, tmp_path / "a.jpg"))
+    cam._drain()
+    assert cam.status().ready and cam._in_flight
+    live["on"] = False
+    cam._on_camera_error(object(), "device lost")
+    assert failed == [(1, "device lost")] and cam.status().message == "device lost"
+    cam._pending.append((2, tmp_path / "b.jpg"))             # the next step: reported at once
+    cam._drain()
+    assert failed[-1] == (2, "device lost")
+    live["on"] = True                                        # plugged in again
+    cam._drain()
+    assert cam.status().ready
+
+
+def test_photos_still_waiting_at_the_end_go_to_the_review_list(session, tmp_path):
+    """A slow checker: nothing is lost, and its queue does not run on into the next session."""
+    import threading
+    release = threading.Event()
+    ctl, win, src = camera_session(session, tmp_path)
+    calls = []
+
+    class Slow:
+        name = "slow"
+
+        def compare(self, *_a):
+            calls.append(1)
+            release.wait(20)
+            raise RuntimeError("too late")
+    ctl.checker_service.client = Slow()
+    ctl.cfg.verification.drain_timeout_s = 1
+    try:
+        play(ctl, win, src)
+        wait_until(lambda: len(ctl._photo_jobs) == 0 and calls)
+        ctl.force_end()
+        wait_until(lambda: ctl.logger.closed, 15000)
+    finally:
+        release.set()
+    assert len(ctl.verifications) == BASE.n_steps and ctl.checks_pending == 0
+    assert len(ctl.review_queue) == BASE.n_steps and all(r.photo for r in ctl.review_queue)
+    lines = (ctl.logger.dir / "verifications.jsonl").read_text("utf-8").splitlines()
+    assert len(lines) == BASE.n_steps
+    assert ctl.checker_service._worker.wait(5000) and len(calls) == 1

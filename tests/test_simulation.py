@@ -1,16 +1,16 @@
-"""The simulated participants (tools/simulate_study.py): behaviour model and one short real session."""
+"""The simulated participants (src/gaze_app/evals/simulation.py): behaviour model and one short real session."""
 import json
 import shutil
 
 import pytest
 
-from app import clock
-from app.core.files import read_json
-from app.core.repository import ContentRepository
-from app.loop.ladder import DECIDERS
-from app.models import InstructionSet
+from gaze_app.common import clock
+from gaze_app.common.files import read_json
+from gaze_app.entities import InstructionSet
+from gaze_app.memory.repository import ContentRepository
+from gaze_app.nodes.ladder import DECIDERS
 from tests.test_full_loop import BASE, BASE_PATH, make_cfg
-from tools.simulate_study import PERSONAS, Clock, Person, Simulation, cumulative, simulate, write_report
+from gaze_app.evals.simulation import PERSONAS, Clock, Person, Simulation, cumulative, simulate, write_report
 
 SIM = Simulation.model_validate(read_json(PERSONAS))
 
@@ -45,11 +45,10 @@ def test_hard_steps_go_wrong_when_combined_and_details_help(tmp_path):
 
 @pytest.mark.parametrize("decider", DECIDERS)
 def test_a_short_simulated_session_stores_what_the_person_did(qapp, tmp_path, monkeypatch, decider):
-    from app.ui.workspace import Workspace
-    from tools import simulate_study
-    from app.llm.mock_client import MockLLMClient
+    from gaze_app.ui.workspace import Workspace
+    from gaze_app.engines.mock_engine import MockLLMClient
     monkeypatch.setattr(clock, "now", clock.now)               # restored after the test
-    monkeypatch.setattr(simulate_study, "make_llm_client", lambda *_: MockLLMClient())
+    monkeypatch.setattr("gaze_app.bootstrap.make_llm_client", lambda *_: MockLLMClient())
     cfg = make_cfg(tmp_path / decider / "sessions")
     cfg.paths.sessions.mkdir(parents=True)
     cfg.paths.instruction_sets = tmp_path / "sets"

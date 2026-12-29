@@ -5,15 +5,16 @@ import shutil
 
 import pytest
 
-from app import i18n
-from app.config import PROJECT_ROOT, ConfigError, load_config
-from app.core.files import (
-    FileCache, LRUCache, UnsafePathError, is_safe_rel_path, read_json, read_text, safe_join, safe_name,
-    write_json_atomic,
+from gaze_app.common import i18n
+from gaze_app.common.files import (
+    FileCache, LRUCache, UnsafePathError, read_json, read_text, safe_join, safe_name, write_json_atomic,
 )
-from app.core.repository import ContentRepository
-from app.models import InstructionSet, Media, MediaCatalog, Survey
-from app.pipeline.archive import delete_session, list_sessions, load_session
+from gaze_app.common.paths import PROJECT_ROOT
+from gaze_app.common.paths import is_safe_rel_path
+from gaze_app.entities import InstructionSet, Media, MediaCatalog, Survey
+from gaze_app.memory.archive import delete_session, list_sessions, load_session
+from gaze_app.memory.config_store import ConfigError, load_config
+from gaze_app.memory.repository import ContentRepository
 
 BASE_PATH = PROJECT_ROOT / "tests/fixtures/duplo_tower_base.json"
 
@@ -164,7 +165,7 @@ def test_catalog_round_trip(repo):
 
 
 def test_enrichments_set_editor_builds_and_validates(qapp, repo):
-    from app.ui.enrichments import EnrichmentsPage
+    from gaze_app.ui.enrichments import EnrichmentsPage
     win = EnrichmentsPage(repo, lambda: None)
     ed = win.sets
     assert ed.list.count() >= 1
@@ -210,8 +211,8 @@ def test_archive_tolerates_broken_sessions(tmp_path):
 def test_labels_and_chips_never_render_html(qapp):
     from PySide6.QtCore import Qt
 
-    from app.ui.icons import Chip
-    from app.ui.style import label
+    from gaze_app.ui.icons import Chip
+    from gaze_app.ui.style import label
     evil = "<img src=x onerror=alert(1)><b>bold</b>"
     assert label(evil, "body").textFormat() == Qt.TextFormat.PlainText
     assert Chip(evil).label.textFormat() == Qt.TextFormat.PlainText

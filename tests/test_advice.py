@@ -5,14 +5,15 @@ import openpyxl
 import pandas as pd
 import pytest
 
-from app.advice.features import FeatureConfig, RunPoint, build_features, run_point_from_summary
-from app.advice.llm_advice import build_advice_prompt, validate_advice
-from app.advice.rules import RuleConfig, decide, load_rule_config, needed_stable_runs
-from app.config import load_config
-from app.llm.prompts import PromptTemplates
-from app.loop.controller import State
-from app.pipeline.archive import load_session
-from app.pipeline.study_export import SHEETS, export_study
+from gaze_app.memory.archive import load_session
+from gaze_app.memory.config_store import load_config
+from gaze_app.memory.prompt_store import PromptTemplates
+from gaze_app.memory.rule_store import load_rule_config
+from gaze_app.memory.study_export import SHEETS, export_study
+from gaze_app.nodes.features import FeatureConfig, RunPoint, build_features, run_point_from_summary
+from gaze_app.nodes.llm_advice import build_advice_prompt, validate_advice
+from gaze_app.nodes.rules import RuleConfig, decide, needed_stable_runs
+from gaze_app.workflows.session import State
 from tests.test_full_loop import (  # noqa: F401
     ScriptedLLM, finish_survey, llm_answer, make_cfg, next_run, play, session, wait_until,
 )
@@ -101,8 +102,8 @@ def test_rules_use_gaze_to_move_up(image, invalid, action, words):
 
 
 def _summary(steps):
-    from app.models import InstructionSettings
-    from app.models.metrics import RunSummary, RunTotals, StepMetrics
+    from gaze_app.entities import InstructionSettings
+    from gaze_app.entities.metrics import RunSummary, RunTotals, StepMetrics
     metrics = [StepMetrics(step_index=i, duration_s=d, duration_vs_expected_ratio=1.0, dwell_pct=dw,
                            transitions=list(dw)[:2], n_valid_samples=100 if dw else 0)
                for i, (d, dw) in enumerate(steps)]
@@ -234,7 +235,7 @@ def test_study_export_flags_duplicates(session, tmp_path):
 # --- prior study: read, summarize, replay (synthetic workbook, never the real data) ---------------
 
 def _prior_xlsx(path, rows):
-    from tools.prior_study import AOI_PREFIX, N_RUNS, N_STEPS
+    from gaze_app.evals.prior_study import AOI_PREFIX, N_RUNS, N_STEPS
     header = ["Datum", "Zeit", "Interaktionsform", "Initialen"]
     for r in range(1, N_RUNS + 1):
         header += [f"D{r}_{s}" for s in range(1, N_STEPS + 1)]
@@ -259,7 +260,7 @@ def _prior_xlsx(path, rows):
 
 
 def test_prior_study_read_summarize_replay(tmp_path):
-    from tools.prior_study import read_prior, replay, summarize
+    from gaze_app.evals.prior_study import read_prior, replay, summarize
     falling = [300, 200, 80, 60, 50, 40, 40]
     path = tmp_path / "prior.xlsx"
     _prior_xlsx(path, [("BUB", 10.0, falling), ("BUB", 10.0, falling), ("BLB/???", 8.0, [100] * 7),
@@ -280,7 +281,7 @@ def test_prior_study_read_summarize_replay(tmp_path):
 # --- dry run --------------------------------------------------------------------------------------
 
 def test_llm_dryrun_on_a_recording(session, tmp_path):
-    from tools import llm_dryrun
+    from gaze_app.evals import llm_dryrun
     ctl, win, src = session(ScriptedLLM())
     play(ctl, win, src)
     next_run(ctl, win)
