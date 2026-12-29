@@ -3,9 +3,10 @@ import numpy as np
 import pytest
 from pydantic import ValidationError
 
-from app.config import AppConfig, load_config
-from app.models import ELEMENT_AOIS
-from app.pipeline.aoi import AoiMap
+from gaze_app.entities import ELEMENT_AOIS
+from gaze_app.entities.settings import AppConfig
+from gaze_app.memory.config_store import load_config
+from gaze_app.nodes.aoi_map import AoiMap
 
 W, H = 1920, 1080
 

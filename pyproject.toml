@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gaze-app"
+version = "2.5.0"
+description = "Gaze-adaptive assembly instructions (master's thesis prototype)"
+requires-python = ">=3.11"
+dynamic = ["dependencies"]
+
+[project.gui-scripts]
+gaze-app = "gaze_app.main:run"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]

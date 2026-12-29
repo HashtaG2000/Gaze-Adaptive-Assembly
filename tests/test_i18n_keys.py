@@ -2,7 +2,7 @@
 import json
 import re
 
-from app.config import PROJECT_ROOT
+from gaze_app.common.paths import PROJECT_ROOT
 
 KEY_RE = re.compile(r"""\b(?:t|items|section)\(\s*["']([a-z_]+(?:\.[a-z0-9_]+)+)["']""")
 
@@ -19,7 +19,7 @@ def _lookup(data, key):
 def test_all_literal_keys_exist():
     data = json.loads((PROJECT_ROOT / "data/locale/en.json").read_text(encoding="utf-8"))
     missing = set()
-    for py in (PROJECT_ROOT / "app").rglob("*.py"):
+    for py in (PROJECT_ROOT / "src").rglob("*.py"):
         for key in KEY_RE.findall(py.read_text(encoding="utf-8")):
             if _lookup(data, key) is None:
                 missing.add(f"{py.relative_to(PROJECT_ROOT)}: {key}")

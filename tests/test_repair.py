@@ -11,17 +11,20 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from app.advice.features import FeatureConfig, RunPoint, build_features
-from app.advice.levels import RepairConfig, ladder_features
-from app.advice.rules import RuleConfig, allowed_actions, decide
-from app.loop.controller import SessionController, State
-from app.loop.ladder import LadderFile, children, ladder_errors, level_version, load_premade, split_candidates
-from app.models import InstructionSet, RunSummary
-from app.models.metrics import RunTotals, StepMetrics
-from app.pipeline.archive import load_session, participant_exists
-from app.pipeline.study_export import export_study
-from app.ui.participant_window import ParticipantWindow
-from app.ui.setup_screen import SetupChoice
+from gaze_app.bootstrap import make_controller
+from gaze_app.entities import InstructionSet, RunSummary
+from gaze_app.entities.ladder import LadderFile
+from gaze_app.entities.metrics import RunTotals, StepMetrics
+from gaze_app.entities.session import SetupChoice
+from gaze_app.memory.archive import participant_exists
+from gaze_app.memory.ladder_store import load_premade
+from gaze_app.memory.study_export import export_study
+from gaze_app.nodes.features import FeatureConfig, RunPoint, build_features
+from gaze_app.nodes.ladder import children, ladder_errors, level_version, split_candidates
+from gaze_app.nodes.levels import RepairConfig, ladder_features
+from gaze_app.nodes.rules import RuleConfig, allowed_actions, decide
+from gaze_app.ui.participant_window import ParticipantWindow
+from gaze_app.workflows.session import State
 from tests.test_full_loop import ScriptedLLM, ScriptedSource, finish_survey, make_cfg, notice, wait_until
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -197,25 +200,25 @@ def task_session(qapp, tmp_path, monkeypatch):
         cfg = make_cfg(tmp_path)
         cfg.paths.ladders = FIX / "ladders"
         # repetition 1 moves up at once (rules: scripted, LLM: safety limit lowered), then everything is real
-        monkeypatch.setattr("app.loop.controller.load_rule_config",
+        monkeypatch.setattr("gaze_app.bootstrap.load_rule_config",
                             lambda _p: RuleConfig(min_runs_before_up=1 if decider == "llm" else 2))
         if decider == "rules" and first_merge:
-            from app.advice import llm_advice
+            from gaze_app.nodes import llm_advice
             real, calls = llm_advice.decide, []
 
             def scripted(f, c):
                 calls.append(1)
                 if len(calls) == 1:
-                    from app.models.advice import AdviceResult
+                    from gaze_app.entities.advice import AdviceResult
                     return AdviceResult(adapt_now=True, action="merge", confidence=1.0, reason="scripted: up")
                 return real(f, c)
-            monkeypatch.setattr("app.advice.llm_advice.decide", scripted)
-        win = ParticipantWindow(cfg, [(TASK_PATH, TASK)], lambda p: participant_exists(tmp_path, p))
+            monkeypatch.setattr("gaze_app.nodes.llm_advice.decide", scripted)
+        win = ParticipantWindow(cfg, (TASK_PATH, TASK), lambda p: participant_exists(tmp_path, p))
         win.resize(1920, 1080)
         win.show()
-        from app.llm.mock_client import MockLLMClient
+        from gaze_app.engines.mock_engine import MockLLMClient
         client = llm or MockLLMClient()
-        ctl = SessionController(cfg, win, lambda name: client)
+        ctl = make_controller(cfg, win, lambda name: client)
         src = ScriptedSource()
         src.start()
         made.append((ctl, win))

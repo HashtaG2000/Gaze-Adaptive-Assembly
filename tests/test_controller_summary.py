@@ -1,14 +1,16 @@
 """Controller builds a RunSummary per repetition from live player events + gaze (headless)."""
 import json
 
-from app import clock
-from app.config import PROJECT_ROOT, load_config
-from app.gaze.source import GazeSource
-from app.loop.controller import SessionController, State
-from app.models import GazeSample, InstructionSet
-from app.llm.mock_client import MockLLMClient
-from app.ui.participant_window import ParticipantWindow
-from app.ui.setup_screen import SetupChoice
+from gaze_app.bootstrap import make_controller
+from gaze_app.common import clock
+from gaze_app.common.paths import PROJECT_ROOT
+from gaze_app.devices.gaze_source import GazeSource
+from gaze_app.engines.mock_engine import MockLLMClient
+from gaze_app.entities import GazeSample, InstructionSet
+from gaze_app.entities.session import SetupChoice
+from gaze_app.memory.config_store import load_config
+from gaze_app.ui.participant_window import ParticipantWindow
+from gaze_app.workflows.session import State
 from tests.test_full_loop import next_run
 
 BASE_SET = PROJECT_ROOT / "tests/fixtures/duplo_tower_base.json"
@@ -36,11 +38,11 @@ def test_two_repetitions_produce_summaries(qapp, tmp_path):
     cfg.loop.analysing_min_display_s = 0
     cfg.post_survey.enabled = False
     iset = InstructionSet.model_validate_json(BASE_SET.read_text(encoding="utf-8"))
-    window = ParticipantWindow(cfg, [(BASE_SET, iset)], lambda pid: False)
+    window = ParticipantWindow(cfg, (BASE_SET, iset), lambda pid: False)
     window.resize(1920, 1080)
     window.show()
     player = window.player
-    ctl = SessionController(cfg, window, lambda name: MockLLMClient())
+    ctl = make_controller(cfg, window, lambda name: MockLLMClient())
     src = ScriptedSource()
     src.start()
     choice = SetupChoice("T000001", BASE_SET, iset, "gaze", "mouse", "mock")

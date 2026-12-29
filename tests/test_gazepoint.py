@@ -4,10 +4,10 @@ import socket
 import pytest
 from PySide6.QtCore import QEventLoop, QTimer
 
-from app.config import load_config
-from app.gaze.gazepoint_client import ClockMapper, GazepointClient, format_msg, parse_messages
-from app.gaze.mock_server import GazeScript, MockGazeServer
-from app.pipeline.aoi import AoiMap
+from gaze_app.devices.gazepoint import ClockMapper, GazepointClient, format_msg, parse_messages
+from gaze_app.devices.mock_gazepoint import GazeScript, MockGazeServer
+from gaze_app.memory.config_store import load_config
+from gaze_app.nodes.aoi_map import AoiMap
 
 
 def test_format_msg():
@@ -54,7 +54,7 @@ def _wait(cond, timeout_ms=4000):
 
 def test_client_receives_samples_from_mock_server(qapp):
     cfg = load_config()
-    srv = MockGazeServer(port=0, rate_hz=60, cfg=cfg).start()
+    srv = MockGazeServer("127.0.0.1", 0, 60, cfg).start()
     try:
         client = GazepointClient(cfg.gaze.gazepoint, host=srv.host, port=srv.port)
         samples = []

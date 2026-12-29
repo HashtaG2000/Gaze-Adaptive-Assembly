@@ -6,15 +6,16 @@ import json
 import pandas as pd
 import pytest
 
-from app.advice.rules import RuleConfig, allowed_actions
-from app.llm.mock_client import MockLLMClient
-from app.loop.controller import SessionController, State
-from app.loop.ladder import build_ladder
-from app.models.advice import AdviceResult
-from app.pipeline.archive import load_session, participant_exists
-from app.pipeline.study_export import export_study
-from app.ui.participant_window import ParticipantWindow
-from app.ui.setup_screen import SetupChoice
+from gaze_app.bootstrap import make_controller
+from gaze_app.engines.mock_engine import MockLLMClient
+from gaze_app.entities.advice import AdviceResult
+from gaze_app.entities.session import SetupChoice
+from gaze_app.memory.archive import load_session, participant_exists
+from gaze_app.memory.study_export import export_study
+from gaze_app.nodes.ladder import build_ladder
+from gaze_app.nodes.rules import RuleConfig, allowed_actions
+from gaze_app.ui.participant_window import ParticipantWindow
+from gaze_app.workflows.session import State
 from tests.test_full_loop import (
     BASE, BASE_PATH, ScriptedLLM, ScriptedSource, finish_survey, make_cfg, notice, play, wait_until,
 )
@@ -31,12 +32,12 @@ def auto_session(qapp, tmp_path):
         cfg = cfg or make_cfg(tmp_path)
         if rules is not None:                       # scripted rule engine: list of AdviceResult per repetition
             seq = list(rules)
-            monkeypatch.setattr("app.advice.llm_advice.decide", lambda f, c: seq.pop(0) if seq else KEEP)
-        win = ParticipantWindow(cfg, [(BASE_PATH, BASE)], lambda p: participant_exists(tmp_path, p))
+            monkeypatch.setattr("gaze_app.nodes.llm_advice.decide", lambda f, c: seq.pop(0) if seq else KEEP)
+        win = ParticipantWindow(cfg, (BASE_PATH, BASE), lambda p: participant_exists(tmp_path, p))
         win.resize(1920, 1080)
         win.show()
         client = llm or MockLLMClient()
-        ctl = SessionController(cfg, win, lambda name: client)
+        ctl = make_controller(cfg, win, lambda name: client)
         src = ScriptedSource()
         src.start()
         made.append((ctl, win))

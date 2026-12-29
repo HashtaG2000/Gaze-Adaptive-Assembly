@@ -6,10 +6,11 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 
-from app.config import DEFAULT_CONFIG_PATH, PROJECT_ROOT, load_config
-from app.models import GazeSample, InstructionSet, SessionMeta, StepEvent
-from app.pipeline.logger import SessionLogger
-from app.ui.player_screen import PlayerScreen
+from gaze_app.common.paths import DEFAULT_CONFIG_PATH, PROJECT_ROOT
+from gaze_app.entities import GazeSample, InstructionSet, SessionMeta, StepEvent
+from gaze_app.memory.config_store import load_config
+from gaze_app.memory.session_logger import SessionLogger
+from gaze_app.ui.player_screen import PlayerScreen
 
 BASE_SET = PROJECT_ROOT / "tests/fixtures/duplo_tower_base.json"
 
@@ -76,12 +77,12 @@ def test_back_logs_back_and_restarts_previous_step(player, iset):
 
 def test_debounce_blocks_double_press(qapp, iset):
     c = load_config()
-    c.input.debounce_ms = 300
+    c.input.debounce_ms = 10_000    # far longer than drawing a step on a busy PC
     p = PlayerScreen(c, c.resolve(c.paths.media)); p.resize(1920, 1080); p.show()
     events = []
     p.step_event.connect(events.append)
     p.load(iset, 1)
-    p.go_next(); p.go_next()   # second press within 300 ms is ignored
+    p.go_next(); p.go_next()   # second press within that time is ignored
     assert seq(events) == [("start", 0), ("end", 0), ("start", 1)]
     p.stop(); p.close()
 
@@ -110,7 +111,7 @@ def test_aoi_rects_scale_with_window(player, cfg):
 def test_logger_writes_session_folder(tmp_path, iset):
     meta = SessionMeta(participant_id="P000099", decider="rules", gaze_source="mouse", llm_client="mock",
                        instruction_set_file=BASE_SET.name, started_at=datetime(2026, 10, 18, 10, 0, 0).astimezone())
-    log = SessionLogger(tmp_path, meta, DEFAULT_CONFIG_PATH)
+    log = SessionLogger(tmp_path, meta, [DEFAULT_CONFIG_PATH])
     log.save_version(iset)
     log.log_gaze(GazeSample(t=1.0, x_norm=0.5, y_norm=0.5, valid=True))
     log.log_step_event(StepEvent(t=1.1, run=1, step_index=0, event="start"))
@@ -162,7 +163,7 @@ def test_gamification_off_hides_badges(player, iset):
 
 def test_media_outside_media_folder_is_never_loaded(player, iset, tmp_path):
     p, _, _ = player
-    from app.models import Media
+    from gaze_app.entities import Media
     step = iset.steps[0]
     # bypass validation to simulate a tampered file: an absolute / parent path must be skipped
     bad = Media.model_construct(type="image", path="../../secret.png", role="part")
@@ -173,7 +174,7 @@ def test_media_outside_media_folder_is_never_loaded(player, iset, tmp_path):
 # --- USB buzzer: keys pressed in another window (review fixes) ------------------------------------
 
 def test_buzzer_reaches_the_player_after_a_click_in_another_window(player, iset):
-    from PySide6.QtWidgets import QLineEdit, QPushButton, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import QApplication, QLineEdit, QPushButton, QVBoxLayout, QWidget
     p, events, finished = player
     p.load(iset, 1, run_label="Repetition 1")
     other = QWidget()                                   # stands in for the Workspace
@@ -184,21 +185,28 @@ def test_buzzer_reaches_the_player_after_a_click_in_another_window(player, iset)
     clicked = []
     end_btn.clicked.connect(lambda: clicked.append(1))
     other.show()
+
+    def press(widget):                                  # like a real key: it goes to the window that has the focus
+        other.activateWindow()
+        widget.setFocus()
+        QTest.qWait(50)
+        assert QApplication.focusWidget() is widget
+        QTest.keyClick(other.windowHandle(), Qt.Key.Key_Space)
     try:
-        QTest.keyClick(end_btn, Qt.Key.Key_Space)       # focus on the Workspace button
+        press(end_btn)                                  # focus on the Workspace button
         assert seq(events) == [("start", 0), ("end", 0), ("start", 1)]
         assert clicked == []                            # the button was NOT pressed
-        QTest.keyClick(notes, Qt.Key.Key_Space)         # typing in a text field stays typing
+        press(notes)                                    # typing in a text field stays typing
         assert notes.text() == " " and len(events) == 3
         p.stop()
-        QTest.keyClick(end_btn, Qt.Key.Key_Space)       # no run in progress: still never presses the button
+        press(end_btn)                                  # no run in progress: still never presses the button
         assert clicked == [] and len(events) == 3
     finally:
         other.close()
 
 
 def test_enter_means_both_enter_keys():
-    from app.ui.player_screen import _keys_from_name
+    from gaze_app.ui.player_screen import _keys_from_name
     both = {int(Qt.Key.Key_Return.value), int(Qt.Key.Key_Enter.value)}
     assert _keys_from_name("Enter") == both and _keys_from_name("Return") == both
     assert _keys_from_name("Space") == {int(Qt.Key.Key_Space.value)}
@@ -206,7 +214,7 @@ def test_enter_means_both_enter_keys():
 
 
 def test_reviews_after_the_session_are_still_written(tmp_path):
-    from app.models import ObservationRecord
+    from gaze_app.entities import ObservationRecord
     meta = SessionMeta(participant_id="P000098", decider="rules", gaze_source="mouse", llm_client="mock",
                        instruction_set_file=BASE_SET.name, started_at=datetime(2026, 10, 18, 10, 0, 0).astimezone())
     log = SessionLogger(tmp_path, meta)
@@ -218,3 +226,24 @@ def test_reviews_after_the_session_are_still_written(tmp_path):
     d = log.dir
     assert [json.loads(l)["verdict"] for l in (d / "observations.jsonl").read_text().splitlines()] == ["error"]
     assert (d / "gaze.jsonl").read_text() == ""
+
+
+def test_ending_the_session_while_the_videos_load_does_not_start_the_player(player, iset, monkeypatch):
+    p, events, _ = player
+    monkeypatch.setattr(p.video, "wait_until_loaded", p.stop)     # "End session" is pressed during the wait
+    p.load(iset, 1)
+    assert not p.is_active and events == []
+    monkeypatch.undo()
+    p.load(iset, 1)
+    assert p.is_active and seq(events) == [("start", 0)]
+
+
+def test_animated_widgets_can_be_hidden_while_they_are_destroyed(qapp, capfd):
+    """The garbage collector empties a Python object before Qt hides and deletes the widget."""
+    from gaze_app.ui.analysing_screen import Spinner
+    from gaze_app.ui.player_screen import TextArea, _LiveDot
+    for w in (TextArea(), _LiveDot("#000000"), Spinner()):
+        w.show()
+        w.__dict__.clear()
+        w.hide()
+    assert "Error" not in capfd.readouterr().err

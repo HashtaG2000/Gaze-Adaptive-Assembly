@@ -3,11 +3,12 @@ import json
 
 import pytest
 
-from app.config import PROJECT_ROOT, load_config
-from app.models import ALL_AOIS, GazeSample, InstructionSet, StepEvent
-from app.pipeline.aoi import AoiMap
-from app.pipeline.preprocess import PreprocessError, compute_step_metrics, step_intervals, visit_sequence
-from app.pipeline.summary import SummaryHistory, build_run_summary
+from gaze_app.common.paths import PROJECT_ROOT
+from gaze_app.entities import ALL_AOIS, GazeSample, InstructionSet, StepEvent
+from gaze_app.memory.config_store import load_config
+from gaze_app.nodes.aoi_map import AoiMap
+from gaze_app.nodes.preprocess import PreprocessError, compute_step_metrics, step_intervals, visit_sequence
+from gaze_app.nodes.summary import SummaryHistory, build_run_summary
 
 import numpy as np
 
