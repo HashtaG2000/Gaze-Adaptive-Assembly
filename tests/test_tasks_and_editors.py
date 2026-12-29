@@ -17,7 +17,18 @@ from gaze_app.workflows.session import State
 from tests.test_full_loop import BASE, CONFIG, ScriptedLLM, ScriptedSource, fill_intake, make_cfg, session  # noqa: F401
 
 
-def test_study_tasks():
+@pytest.fixture
+def media_present(monkeypatch):
+    """The supervisor's media are not in the public repository: these tests must not need them."""
+    monkeypatch.setattr(ContentRepository, "missing_media", lambda _self, _iset: [])
+
+
+def test_task_without_its_media_is_not_offered(monkeypatch):
+    monkeypatch.setattr(ContentRepository, "missing_media", lambda _self, _iset: ["missing: x.mp4"])
+    assert ContentRepository(load_config()).study_tasks() == []
+
+
+def test_study_tasks(media_present):
     cfg = load_config()
     assert cfg.task("duplo_task_a") == TaskConfig(decider="rules", visible=True)
     assert cfg.task("duplo_task_b") == TaskConfig(decider="llm", visible=True)
@@ -45,7 +56,7 @@ def test_the_task_chooses_the_engine(session, tmp_path, decider, monkeypatch):  
     assert (ctl.logger.dir / "rule_engine.json").is_file()                # the thresholds used are kept
 
 
-def test_preflight(qapp):
+def test_preflight(qapp, media_present):
     cfg = load_config()
     tasks = ContentRepository(cfg).study_tasks()
     box = SessionConfigBox(lambda _name: ScriptedSource(), lambda: tasks, cfg.camera)
